@@ -151,9 +151,12 @@ export function parseMatches(text: string): TypedMatch[] {
 
 // ─── Finding a typed match in a list of real ones ─────────────────────────────
 
-export interface RealMatch {
+export interface Teams {
   home_team: string
   away_team: string
+}
+
+export interface RealMatch extends Teams {
   /** Kick-off. */
   event_date: string
 }
@@ -201,6 +204,13 @@ function fits(typed: string[], team: string[]): boolean {
     // "psg" for "Paris Saint-Germain", or "es" for "Espérance Sportive".
     typed.every((word) => initials.includes(word) || team.some((real) => isShortFor(word, real)))
   )
+}
+
+/** True when two sources can mean the same match. One of them may write a name out in full. */
+export function haveSameTeams(a: Teams, b: Teams): boolean {
+  const isSame = (one: string, other: string) =>
+    fits(wordsOf(one), wordsOf(other)) || fits(wordsOf(other), wordsOf(one))
+  return isSame(a.home_team, b.home_team) && isSame(a.away_team, b.away_team)
 }
 
 /**

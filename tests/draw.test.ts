@@ -6,7 +6,7 @@ import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { choosePicks, type Candidate } from '../lib/picks.ts'
-import { findMatch, parseMatches } from '../lib/typed-matches.ts'
+import { findMatch, haveSameTeams, parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
 const now = new Date('2026-12-26T12:00:00Z')
@@ -199,4 +199,16 @@ CODM Meknes vs Maghreb AS de Fes
   })
   assert.equal(readBooking(picture('48.60')).isExact, false, 'one of the odds was misread')
   assert.deepEqual(readBooking('a holiday photo'), { lines: [], isExact: false })
+})
+
+test('two sources can write the same teams differently, but other teams never pass', () => {
+  const same = (a: string, b: string) => {
+    const [[ah, aa], [bh, ba]] = [a, b].map((m) => m.split(' - '))
+    return haveSameTeams({ home_team: ah, away_team: aa }, { home_team: bh, away_team: ba })
+  }
+  assert.ok(same('Wolverhampton Wanderers - Swansea City', 'Wolverhampton - Swansea City'))
+  assert.ok(same('KV Kortrijk - Cercle Brugge KSV', 'KV Kortrijk - Cercle Brugge'))
+  assert.ok(same('Wolverhampton Wanderers - Brighton', 'Wolverhampton - Brighton & Hove Albion'), 'each team in its own way')
+  assert.ok(!same('Manchester United - Everton', 'Manchester City - Everton'))
+  assert.ok(!same('Everton - Swansea City', 'Swansea City - Everton'), 'home and away the other way round')
 })

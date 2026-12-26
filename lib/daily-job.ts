@@ -98,8 +98,9 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       (oddsApi.creditsLeft === null || oddsApi.creditsLeft >= credits)
 
     const nothing: Settled = { settled: 0, draws: 0 }
-    const a = oddsApi ? await attempt(oddsApi, nothing, () => saveOddsApiResults(supabase, oddsApi, canSpend, now)) : nothing
-    const b = bsd ? await attempt(bsd, nothing, () => saveBsdResults(supabase, bsd, now)) : nothing
+    // Bzzoiro goes first, because its results are free for all leagues.
+    const a = bsd ? await attempt(bsd, nothing, () => saveBsdResults(supabase, bsd, now)) : nothing
+    const b = oddsApi ? await attempt(oddsApi, nothing, () => saveOddsApiResults(supabase, oddsApi, canSpend, now)) : nothing
     const settled = a.settled + b.settled
     if (settled) notes.push(`Results saved: ${a.draws + b.draws} of ${count(settled, 'pick')} ended in a draw.`)
     await forgetOldMatches(supabase, now)

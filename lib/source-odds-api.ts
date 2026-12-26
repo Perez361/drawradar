@@ -16,6 +16,7 @@ import {
   savePrices,
   saveScores,
   type MarketUpdate,
+  type OurMatch,
   type Settled,
 } from './save-matches'
 
@@ -26,6 +27,7 @@ export type CanSpend = (credits: number) => boolean
 
 export const isOddsApiLeague = (league: string) => league in LEAGUES && LEAGUES[league].bsdId === undefined
 
+/** Pays for results only where a pick still has none, because Bzzoiro's free results come first. */
 export async function saveOddsApiResults(
   supabase: SupabaseClient,
   api: OddsApi,
@@ -50,8 +52,8 @@ export async function saveOddsApiResults(
       console.error('[daily-job]', error)
       continue
     }
-    const scoreOf = (id: string) => {
-      const result = results.get(id)
+    const scoreOf = (match: OurMatch) => {
+      const result = results.get(match.id)
       return result ? finalScore(result) : null
     }
     const { settled, draws } = await saveScores(supabase, [league], scoreOf, now)

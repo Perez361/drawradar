@@ -74,8 +74,11 @@ shown to visitors, do not count in the track record, and the model does not lear
 
 - **Credits:** the free 500 credits a month are enough. The job spreads them over the month, and
   skips the leagues with the fewest draws first if they run short.
-- **Two sources:** each league belongs to one source only, so no match is counted twice. If one
-  source fails, the other still works and `/admin` shows the problem.
+- **Two sources:** each league gets its odds from one source only, so no match is counted twice. If
+  one source fails, the other still works and `/admin` shows the problem.
+- **Results:** these come from Bzzoiro for every league, because they are free there. The Odds API's
+  matches are found by their kick-off and teams. Credits are only spent on the result of a pick that
+  was not found.
 - **Vercel Hobby plan:** scheduled jobs may run at most once a day each, and items in `crons` in
   `vercel.json` may only contain `path` and `schedule`. Anything else makes Vercel reject the
   whole deployment, and the site quietly stays on the old version.

@@ -58,12 +58,18 @@ export async function savePrices(supabase: SupabaseClient, matches: PricedMatch[
   await must(supabase.from('draw_matches').upsert(matches.map((m) => ({ ...m, status: 'scheduled' }))).select('id'))
 }
 
-/** Saves the final scores of these leagues' picks, and of their other matches for the model to learn from. */
+export type OurMatch = Pick<MatchRow, 'id' | 'league' | 'kickoff' | 'home_team' | 'away_team'>
+
+/**
+ * Saves the final scores of these leagues' picks, and of their other matches for the model to learn
+ * from. A pick without a score is given up after a while, but only if the source is sure to know it.
+ */
 export async function saveScores(
   supabase: SupabaseClient,
   leagues: string[],
-  scoreOf: (matchId: string) => Score | null,
+  scoreOf: (match: OurMatch) => Score | null,
   now: Date,
+  isSureToKnow: (league: string) => boolean = () => true,
 ): Promise<Settled> {
   const over = new Date(now.getTime() - MATCH_MS).toISOString()
 
@@ -73,8 +79,9 @@ export async function saveScores(
   let settled = 0
   let draws = 0
   for (const pick of picks) {
-    const score = scoreOf(pick.match_id)
-    if (!score && now.getTime() - Date.parse(pick.kickoff) < GIVE_UP_MS) continue
+    const score = scoreOf({ ...pick, id: pick.match_id })
+    const isGivenUp = now.getTime() - Date.parse(pick.kickoff) > GIVE_UP_MS && isSureToKnow(pick.league)
+    if (!score && !isGivenUp) continue
     const isDraw = score !== null && score.home === score.away
     await must(
       supabase
@@ -96,7 +103,7 @@ export async function saveScores(
     supabase.from('draw_matches').select('*').in('league', leagues).eq('status', 'scheduled').lte('kickoff', over),
   )
   const finished = matches.flatMap((m) => {
-    const score = scoreOf(m.id)
+    const score = scoreOf(m)
     if (!score) return []
     return [{ ...m, status: 'finished', home_goals: score.home, away_goals: score.away, is_draw: score.home === score.away }]
   })

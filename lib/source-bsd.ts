@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { BsdApi, BsdMatch } from './bsd-api'
-import { DAY_MS, utcDate } from './dates'
+import { DAY_MS, HOUR_MS, utcDate } from './dates'
 import { must } from './db'
 import { combineBookmakers } from './draw-model'
 import { LEAGUES } from './leagues'
@@ -15,25 +15,28 @@ import {
   savePrices,
   saveScores,
   type MarketUpdate,
+  type OurMatch,
   type PricedMatch,
   type Score,
   type Settled,
 } from './save-matches'
+import { haveSameTeams } from './typed-matches'
 
 const LEAGUE_BY_ID = new Map(
   Object.entries(LEAGUES).flatMap(([key, league]) => (league.bsdId === undefined ? [] : [[league.bsdId, key] as const])),
 )
-const BSD_LEAGUES = [...LEAGUE_BY_ID.values()]
-
 const isBsdLeague = (league: string) => LEAGUES[league]?.bsdId !== undefined
 const idOf = (match: BsdMatch) => `bsd-${match.id}`
 
+/**
+ * Saves the results of every league, because they are free here. The Odds API's matches have other
+ * ids, so those are found by their kick-off and teams.
+ */
 export async function saveBsdResults(supabase: SupabaseClient, api: BsdApi, now: Date): Promise<Settled> {
   const [oldest]: Array<{ kickoff: string }> = await must(
     supabase
       .from('draw_matches')
       .select('kickoff')
-      .in('league', BSD_LEAGUES)
       .eq('status', 'scheduled')
       .gte('kickoff', new Date(now.getTime() - 4 * DAY_MS).toISOString())
       .lte('kickoff', new Date(now.getTime() - MATCH_MS).toISOString())
@@ -42,13 +45,18 @@ export async function saveBsdResults(supabase: SupabaseClient, api: BsdApi, now:
   )
   if (!oldest) return { settled: 0, draws: 0 }
 
-  const scores = new Map<string, Score>()
-  for (const m of await api.matches(utcDate(new Date(oldest.kickoff)), utcDate(now))) {
-    if (m.status === 'finished' && m.home_score !== null && m.away_score !== null) {
-      scores.set(idOf(m), { home: m.home_score, away: m.away_score })
-    }
+  const finished = (await api.matches(utcDate(new Date(oldest.kickoff)), utcDate(now))).filter(
+    (m) => m.status === 'finished' && m.home_score !== null && m.away_score !== null,
+  )
+  const isSame = (ours: OurMatch, theirs: BsdMatch) =>
+    isBsdLeague(ours.league)
+      ? ours.id === idOf(theirs)
+      : Math.abs(Date.parse(ours.kickoff) - Date.parse(theirs.event_date)) <= HOUR_MS && haveSameTeams(ours, theirs)
+  const scoreOf = (ours: OurMatch): Score | null => {
+    const [match, second] = finished.filter((theirs) => isSame(ours, theirs))
+    return match && !second ? { home: match.home_score!, away: match.away_score! } : null
   }
-  return saveScores(supabase, BSD_LEAGUES, (id) => scores.get(id) ?? null, now)
+  return saveScores(supabase, Object.keys(LEAGUES), scoreOf, now, isBsdLeague)
 }
 
 export async function lookUpBsdPrices(
