@@ -55,12 +55,13 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
   const results = [...typed].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
   const canSave = (r: Checked) => r.chance !== null && r.name !== ''
   const isTicked = (r: Checked, place: number) => canSave(r) && (ticks[r.name] ?? place < MAX_PICKS)
-  const ticked = results.filter(isTicked)
+  const ticked = new Set(results.filter(isTicked))
 
   const date = chosenDate ?? saveDate ?? ''
   const save = () =>
     startSaving(async () => {
-      const answer = await ask(() => saveMatches(date, ticked.map(({ name, odds }) => ({ name, odds }))))
+      const chosen = typed.filter((r) => ticked.has(r)).map(({ name, odds }) => ({ name, odds }))
+      const answer = await ask(() => saveMatches(date, chosen))
       setReply(answer)
       if (!answer.ok) return
       // Typed lines that could not be saved stay, so they can be corrected.
@@ -155,11 +156,11 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
           />
           <button
             type="submit"
-            disabled={saving || ticked.length === 0}
+            disabled={saving || ticked.size === 0}
             className="px-4 py-2 rounded font-medium disabled:opacity-50"
             style={{ background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }}
           >
-            {saving ? 'Saving…' : ticked.length === 1 ? 'Save 1 match' : `Save ${ticked.length} matches`}
+            {saving ? 'Saving…' : ticked.size === 1 ? 'Save 1 match' : `Save ${ticked.size} matches`}
           </button>
           {!results.every(canSave) && (
             <p style={{ color: 'var(--radar-muted)' }}>To be saved, a match needs both teams and all three odds.</p>

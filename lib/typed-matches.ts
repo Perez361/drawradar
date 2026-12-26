@@ -137,7 +137,8 @@ export function parseMatches(text: string): TypedMatch[] {
       .map((t) => ({ line: t.line, name: t.name, odds: null }))
     if (!triple) return unfinished
     const [home, draw, away] = triple
-    return [...unfinished, { line: lines.join('\n'), name, odds: { home, draw, away } }]
+    const last = texts.at(-1)
+    return [...unfinished, { line: last?.hasOdds ? last.line : lines.join('\n'), name, odds: { home, draw, away } }]
   })
 }
 

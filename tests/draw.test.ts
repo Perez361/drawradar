@@ -113,6 +113,7 @@ test('typed matches are read in the ways people write them', () => {
   const [unfinished, typo, next] = parseMatches('Medeama vs Aduana\nTeam A vs Team B 2.1 21 3.5\n2.30 2.80 3.40')
   assert.equal(unfinished.odds, null)
   assert.deepEqual([typo.name, typo.odds?.draw], ['Team A vs Team B', 21], 'a typing mistake never takes odds from the next line')
+  assert.equal(typo.line, 'Team A vs Team B 2.1 21 3.5')
   assert.deepEqual([next.name, next.odds?.draw], ['', 2.8])
 })
 
