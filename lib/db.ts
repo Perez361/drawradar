@@ -54,9 +54,9 @@ export interface MyMatchRow {
   id: number
   match_date: string
   name: string
-  home_odds: number
+  home_odds: number | null
   draw_odds: number
-  away_odds: number
+  away_odds: number | null
   draw_chance: number
   home_goals: number | null
   away_goals: number | null

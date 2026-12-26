@@ -2,15 +2,15 @@
 //
 // This file has no database or network code, so it can be tested on its own.
 
-import type { BookPrice } from './draw-model'
+import type { KnownOdds } from './draw-model'
 
 export interface TypedMatch {
   /** The text it was found in. */
   line: string
   /** Empty when there are only odds. */
   name: string
-  /** Null when the three odds are missing. */
-  odds: BookPrice | null
+  /** Null when the odds are missing. */
+  odds: KnownOdds | null
 }
 
 // ─── Reading the text ─────────────────────────────────────────────────────────
@@ -20,6 +20,8 @@ interface Text {
   line: string
   /** All three odds are on the same line, as people type it. */
   hasOdds: boolean
+  /** The only odds on the line, which are the draw odds. */
+  drawOdds: number | null
 }
 
 /** Some text and the odds that follow it. */
@@ -82,7 +84,7 @@ function readBlocks(text: string): Block[] {
     const isOnlyOdds = are1x2(odds) && (block.texts.at(-1)?.hasOdds ?? true)
     if (block.odds.length && (name || isOnlyOdds)) blocks.push((block = { lines: [], texts: [], odds: [] }))
     block.lines.push(line)
-    if (name) block.texts.push({ name, line, hasOdds: odds.length > 2 })
+    if (name) block.texts.push({ name, line, hasOdds: odds.length > 2, drawOdds: odds.length === 1 ? odds[0] : null })
     block.odds.push(...odds)
   }
   return blocks
@@ -114,8 +116,10 @@ function areOddsInTheMiddle(blocks: Block[]): boolean {
 }
 
 /**
- * Finds the matches in typed or pasted text. It understands one match per line, as in
+ * Finds the matches in typed or pasted text. It understands one match per line, with all three odds
+ * or only the draw odds, as in
  *   Kotoko vs Hearts of Oak 2.30 2.80 3.40
+ *   Kotoko vs Hearts of Oak 2.80
  * and text copied from a bookmaker's page, where the time, the two teams and each of the odds are
  * often on lines of their own, with odds for other bets after them.
  */
@@ -132,13 +136,16 @@ export function parseMatches(text: string): TypedMatch[] {
         : teamsIn(block)
 
     // A typed match that has no odds yet is still shown, so it is clear what is missing.
-    const unfinished = texts
+    const others = texts
       .filter((t) => VERSUS.test(t.name) && !(triple && t.name === name))
-      .map((t) => ({ line: t.line, name: t.name, odds: null }))
-    if (!triple) return unfinished
+      .map((t) => {
+        const isDrawOnly = t.drawOdds !== null && odds.length === 1
+        return { line: t.line, name: t.name, odds: isDrawOnly ? { home: null, draw: t.drawOdds!, away: null } : null }
+      })
+    if (!triple) return others
     const [home, draw, away] = triple
     const last = texts.at(-1)
-    return [...unfinished, { line: last?.hasOdds ? last.line : lines.join('\n'), name, odds: { home, draw, away } }]
+    return [...others, { line: last?.hasOdds ? last.line : lines.join('\n'), name, odds: { home, draw, away } }]
   })
 }
 
@@ -173,6 +180,8 @@ const ALSO: Record<string, string> = {
 const wordsOf = (name: string) =>
   name
     .toLowerCase()
+    // SportyBet adds a country to some names, as in "Vision FC (GHA)".
+    .replace(/\(.*?\)/g, ' ')
     .replace(/[øłđıßæ]/g, (letter) => LETTERS[letter])
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')

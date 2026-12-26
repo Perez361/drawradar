@@ -3,8 +3,8 @@
 import { useState, useTransition } from 'react'
 import { saveMatches } from './actions'
 import { ask, type Reply } from './ask'
-import BookingCode, { type BookingSettings } from './BookingCode'
-import type { BookedMatch } from '@/lib/bet-codes'
+import { readPicture } from './read-picture'
+import { readBooking } from '@/lib/booking-picture'
 import { chanceFromOdds } from '@/lib/draw-model'
 import { MAX_PICKS, MIN_DRAW_CHANCE } from '@/lib/picks'
 import { parseMatches, type TypedMatch } from '@/lib/typed-matches'
@@ -15,49 +15,35 @@ const AMBER = '#f59e0b'
 const RED = '#f87171'
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const field = { background: 'var(--radar-bg)', border: '1px solid var(--radar-border)', color: 'var(--radar-text)' }
+const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }
 
 interface Props {
   intercept: number
   slope: number
   todaysChances: number[]
-  /** Only the owner can open booking codes and save matches. Null for visitors. */
-  owner: { today: string; booking: BookingSettings } | null
+  /** Today's date for the owner, who can save matches. Null for visitors. */
+  saveDate: string | null
 }
 
-/** A match from a booking code also has its own date and a note with what was booked. */
-interface Entry extends TypedMatch {
-  date?: string
-  note?: string
-}
-
-interface Checked extends Entry {
+interface Checked extends TypedMatch {
   chance: number | null
   verdict: string
   color: string
 }
 
-function fromBooking({ name, pick, odds, kickoff }: BookedMatch): Entry {
-  const time = kickoff && new Date(kickoff).toLocaleString('en-GB', {
-    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
-  })
-  return { line: name, name, odds, date: kickoff?.slice(0, 10), note: `Booked: ${pick}${time ? ` · ${time} UTC` : ''}` }
-}
-
-export default function MatchChecker({ intercept, slope, todaysChances, owner }: Props) {
+export default function MatchChecker({ intercept, slope, todaysChances, saveDate }: Props) {
   const [text, setText] = useState('')
-  const [booked, setBooked] = useState<BookedMatch[]>([])
   const [showAll, setShowAll] = useState(false)
   /** Ticks changed by hand. Without a change, the best 10 are ticked. */
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [chosenDate, setChosenDate] = useState<string | null>(null)
   const [reply, setReply] = useState<Reply | null>(null)
   const [saving, startSaving] = useTransition()
+  const [pictureNote, setPictureNote] = useState<Reply | null>(null)
+  const [reading, startReading] = useTransition()
 
-  const check = (match: Entry): Checked => {
-    if (!match.odds) {
-      const verdict = match.note ? 'No home, draw and away odds found for this match.' : 'Add the three odds: home, draw, away.'
-      return { ...match, chance: null, verdict, color: AMBER }
-    }
+  const check = (match: TypedMatch): Checked => {
+    if (!match.odds) return { ...match, chance: null, verdict: 'Add the draw odds, or all three.', color: AMBER }
     const chance = chanceFromOdds({ intercept, slope }, match.odds)
     if (chance === null) {
       return { ...match, chance, verdict: 'These odds do not fit together. Check for a typing mistake.', color: AMBER }
@@ -70,46 +56,81 @@ export default function MatchChecker({ intercept, slope, todaysChances, owner }:
       : { ...match, chance, verdict: 'Not strong enough for today’s Top 10', color: GREY }
   }
 
-  const typed = parseMatches(text)
-  const entries = [...booked.map(fromBooking), ...typed].map(check)
-  const results = [...entries].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
+  const typed = parseMatches(text).map(check)
+  const results = [...typed].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
   const canSave = (r: Checked) => r.chance !== null && r.name !== ''
   const isTicked = (r: Checked, place: number) => canSave(r) && (ticks[r.name] ?? place < MAX_PICKS)
   const ticked = new Set(results.filter(isTicked))
 
-  const date = chosenDate ?? owner?.today ?? ''
+  const openPicture = (picture: File) =>
+    startReading(async () => {
+      setReply(null)
+      try {
+        const { lines, isExact } = readBooking(await readPicture(picture))
+        if (!lines.length) throw new Error('No booked matches in this picture')
+        setText((before) => [before.trim(), ...lines].filter(Boolean).join('\n'))
+        const count = lines.length === 1 ? '1 match' : `${lines.length} matches`
+        setPictureNote(
+          isExact
+            ? { ok: true, message: `Read ${count}. The odds match SportyBet’s total.` }
+            : { ok: false, message: `Read ${count}, but the odds do not match SportyBet’s total. Please compare them with your picture.` },
+        )
+      } catch (error) {
+        console.error('[check]', error)
+        setPictureNote({ ok: false, message: 'No booked matches found. Use the picture SportyBet makes when you share a booking.' })
+      }
+    })
+
+  const date = chosenDate ?? saveDate ?? ''
   const save = () =>
     startSaving(async () => {
-      const chosen = entries.filter((r) => ticked.has(r)).map((r) => ({ name: r.name, odds: r.odds, date: r.date ?? date }))
-      const answer = await ask(() => saveMatches(chosen))
+      const chosen = typed.filter((r) => ticked.has(r)).map(({ name, odds }) => ({ name, odds }))
+      const answer = await ask(() => saveMatches(date, chosen))
       setReply(answer)
       if (!answer.ok) return
       // Typed lines that could not be saved stay, so they can be corrected.
-      setText(entries.filter((r) => !r.note && !canSave(r) && !r.line.includes('\n')).map((r) => r.line).join('\n'))
-      setBooked([])
+      setText(typed.filter((r) => !canSave(r) && !r.line.includes('\n')).map((r) => r.line).join('\n'))
       setTicks({})
+      setPictureNote(null)
     })
 
   return (
     <>
-      {owner && (
-        <BookingCode settings={owner.booking} onOpen={(matches) => { setBooked(matches); setTicks({}); setReply(null) }} />
-      )}
-
       <div className="rounded-xl p-4 sm:p-6 mb-6" style={card}>
         <label htmlFor="matches" className="block font-semibold mb-1">Your matches</label>
         <p id="matches-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
-          Paste matches from your bookmaker’s page, as many as you like. Or type one per line: the teams, then the odds
-          for home win, draw and away win.
+          Share your booking in SportyBet, save the picture and add it here. Or type one match per line: the teams, then
+          the draw odds. You can also paste a list from a bookmaker’s page.
         </p>
+        <label
+          className="inline-block px-4 py-2 mb-3 rounded text-sm font-medium cursor-pointer focus-within:outline"
+          style={{ ...button, opacity: reading ? 0.5 : 1 }}
+        >
+          {reading ? 'Reading the picture…' : 'Add booking picture'}
+          <input
+            type="file"
+            accept="image/*"
+            disabled={reading}
+            className="sr-only"
+            onChange={(e) => {
+              const picture = e.target.files?.[0]
+              // Without this, adding the same picture again would do nothing.
+              e.target.value = ''
+              if (picture) openPicture(picture)
+            }}
+          />
+        </label>
+        {pictureNote && !reading && (
+          <p role="status" className="text-sm mb-3" style={{ color: pictureNote.ok ? GREEN : AMBER }}>{pictureNote.message}</p>
+        )}
         <textarea
           id="matches"
           aria-describedby="matches-help"
           rows={6}
           value={text}
-          onChange={(e) => { setText(e.target.value); setReply(null) }}
+          onChange={(e) => { setText(e.target.value); setReply(null); setPictureNote(null) }}
           spellCheck={false}
-          placeholder={'Kotoko vs Hearts of Oak 2.30 2.80 3.40\nAl Ahly vs Zamalek 2.10 2.95 3.70'}
+          placeholder={'Kotoko vs Hearts of Oak 2.80\nAl Ahly vs Zamalek 2.95'}
           className="w-full rounded px-3 py-2 text-base sm:text-sm"
           style={field}
         />
@@ -117,7 +138,7 @@ export default function MatchChecker({ intercept, slope, todaysChances, owner }:
 
       {text.trim() !== '' && results.length === 0 && (
         <p className="text-sm mb-6" style={{ color: AMBER }}>
-          No matches found yet. Each match needs two teams and three odds: home, draw, away.
+          No matches found yet. Each match needs two teams and the draw odds.
         </p>
       )}
 
@@ -130,7 +151,7 @@ export default function MatchChecker({ intercept, slope, todaysChances, owner }:
               style={i > 0 ? { borderTop: '1px solid var(--radar-border)' } : undefined}
             >
               <label className="flex-1 min-w-0 flex items-center gap-3">
-                {owner && (
+                {saveDate !== null && (
                   <input
                     type="checkbox"
                     disabled={!canSave(r)}
@@ -143,7 +164,6 @@ export default function MatchChecker({ intercept, slope, todaysChances, owner }:
                 <span className="min-w-0">
                   <span className="block font-semibold text-sm sm:text-base break-words">{r.name || r.line}</span>
                   <span className="block text-sm" style={{ color: r.color }}>{r.verdict}</span>
-                  {r.note && <span className="block text-xs mt-0.5" style={{ color: 'var(--radar-muted)' }}>{r.note}</span>}
                 </span>
               </label>
               {r.chance !== null && (
@@ -164,36 +184,32 @@ export default function MatchChecker({ intercept, slope, todaysChances, owner }:
         </ul>
       )}
 
-      {owner && results.length > 0 && (
+      {saveDate !== null && results.length > 0 && (
         <form
           className="rounded-xl px-4 sm:px-5 py-4 mb-6 flex flex-wrap items-center gap-3 text-sm"
           style={card}
           onSubmit={(e) => { e.preventDefault(); save() }}
         >
-          {typed.length > 0 && (
-            <>
-              <label htmlFor="match-day" className="font-semibold">Match day</label>
-              <input
-                id="match-day"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setChosenDate(e.target.value)}
-                className="rounded px-3 py-2 text-base sm:text-sm"
-                style={{ ...field, colorScheme: 'dark' }}
-              />
-            </>
-          )}
+          <label htmlFor="match-day" className="font-semibold">Match day</label>
+          <input
+            id="match-day"
+            type="date"
+            required
+            value={date}
+            onChange={(e) => setChosenDate(e.target.value)}
+            className="rounded px-3 py-2 text-base sm:text-sm"
+            style={{ ...field, colorScheme: 'dark' }}
+          />
           <button
             type="submit"
             disabled={saving || ticked.size === 0}
             className="px-4 py-2 rounded font-medium disabled:opacity-50"
-            style={{ background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }}
+            style={button}
           >
             {saving ? 'Saving…' : ticked.size === 1 ? 'Save 1 match' : `Save ${ticked.size} matches`}
           </button>
           {!results.every(canSave) && (
-            <p style={{ color: 'var(--radar-muted)' }}>To be saved, a match needs both teams and all three odds.</p>
+            <p style={{ color: 'var(--radar-muted)' }}>To be saved, a match needs both teams and the draw odds.</p>
           )}
         </form>
       )}

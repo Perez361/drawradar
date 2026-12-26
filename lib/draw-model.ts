@@ -115,10 +115,28 @@ export function predictDraw(model: DrawModel, fairDraw: number, league: string):
   return clamp(sigmoid(score(model, fairDraw, league)), 0.01, 0.95)
 }
 
-/** The chance from one bookmaker's odds when the league is not known, or null if the odds do not fit together. */
-export function chanceFromOdds(model: Pick<DrawModel, 'intercept' | 'slope'>, odds: BookPrice): number | null {
-  const market = combineBookmakers([odds])
-  return market && predictDraw({ ...model, leagues: {} }, market.fairDraw, '')
+/** Odds from one bookmaker. Sometimes only the draw odds are known. */
+export interface KnownOdds {
+  home: number | null
+  draw: number
+  away: number | null
+}
+
+/** SportyBet's draw odds were about this much lower than fair ones on 26 December 2026. */
+const USUAL_MARGIN = 0.05
+
+/**
+ * The chance from one bookmaker's odds when the league is not known, or null if the odds cannot be
+ * right. The draw odds alone are nearly as good: over 131,000 past matches, the chance was off by
+ * half a point on average, and the 10 best of a day ended in a draw just as often.
+ */
+export function chanceFromOdds(
+  model: Pick<DrawModel, 'intercept' | 'slope'>,
+  { home, draw, away }: KnownOdds,
+): number | null {
+  const isFull = home !== null && away !== null
+  const fairDraw = isFull ? combineBookmakers([{ home, draw, away }])?.fairDraw : 1 / draw / (1 + USUAL_MARGIN)
+  return fairDraw && draw > 1 ? predictDraw({ ...model, leagues: {} }, fairDraw, '') : null
 }
 
 // ─── Learn ────────────────────────────────────────────────────────────────────

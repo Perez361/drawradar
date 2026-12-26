@@ -14,25 +14,19 @@ import { findMatch, type TypedMatch } from './typed-matches'
 /** Scores are looked for this long. After that they can still be typed in. */
 const LOOK_BACK_DAYS = 7
 
-export interface MatchToSave extends Pick<TypedMatch, 'name' | 'odds'> {
-  date: string
-}
-
 /** Saves the matches that have a name and usable odds, and returns how many. */
-export async function saveMyMatches(matches: MatchToSave[]): Promise<number> {
-  const keyOf = (date: string, name: string) => `${date} ${name.toLowerCase()}`
+export async function saveMyMatches(date: string, typed: Array<Pick<TypedMatch, 'name' | 'odds'>>): Promise<number> {
   const model = await getCurrentModel()
-  const dates = [...new Set(matches.map((m) => m.date))]
-  const saved: MyMatchRow[] = await must(db().from('draw_my_matches').select('*').in('match_date', dates))
-  const known = new Map(saved.map((m) => [keyOf(m.match_date, m.name), m]))
+  const saved: MyMatchRow[] = await must(db().from('draw_my_matches').select('*').eq('match_date', date))
+  const known = new Map(saved.map((m) => [m.name.toLowerCase(), m]))
 
   // Saving a match again updates its odds, unless it already has a score.
   const rows = new Map<string, Omit<MyMatchRow, 'id' | 'home_goals' | 'away_goals' | 'is_draw'>>()
-  for (const { name, odds, date } of matches) {
+  for (const { name, odds } of typed) {
     const chance = odds && chanceFromOdds(model, odds)
-    const before = known.get(keyOf(date, name))
+    const before = known.get(name.toLowerCase())
     if (!name || !odds || chance === null || (before && before.is_draw !== null)) continue
-    rows.set(keyOf(date, name), {
+    rows.set(name.toLowerCase(), {
       match_date: date,
       name: before?.name ?? name,
       home_odds: odds.home,

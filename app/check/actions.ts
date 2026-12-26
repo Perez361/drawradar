@@ -6,9 +6,9 @@
 import { refresh } from 'next/cache'
 import type { Reply } from './ask'
 import { isOwner, signIn, signOut } from '@/lib/auth'
-import { BetCodes, BookingError, COUNTRIES, readCode, type BookedMatch } from '@/lib/bet-codes'
 import { isDate, longDate } from '@/lib/dates'
-import { removeMyMatch, saveMyMatches, saveMyScore, type MatchToSave } from '@/lib/my-matches'
+import { removeMyMatch, saveMyMatches, saveMyScore } from '@/lib/my-matches'
+import type { TypedMatch } from '@/lib/typed-matches'
 
 const MAX_MATCHES = 200
 const MAX_NAME = 120
@@ -40,33 +40,13 @@ async function asOwner(work: () => Promise<Reply>): Promise<Reply> {
   }
 }
 
-/** Opens a SportyBet booking code. This saves nothing yet. */
-export async function openCode(text: string, country: string): Promise<Reply & { matches?: BookedMatch[] }> {
-  const key = process.env.BET_CODES_API_KEY
-  if (!(await isOwner())) return refused('You are signed out. Reload the page and sign in again.')
-  if (!key) return refused('BET_CODES_API_KEY is not set. Add it in Vercel → Settings → Environment Variables, then redeploy.')
-  const booking = readCode(text)
-  if (!booking) return refused('Enter a booking code of 5 to 10 letters and numbers, or paste the link SportyBet shares.')
-  if (!(country in COUNTRIES)) return refused('Choose a country first.')
-  try {
-    const matches = await new BetCodes(key).open(booking.code, booking.country ?? country)
-    if (!matches.length) return refused('There are no football matches in this booking.')
-    return { ...done(), matches }
-  } catch (error) {
-    if (error instanceof BookingError) return refused(error.message)
-    console.error('[check]', error)
-    return refused('This booking could not be read. Please try again later.')
-  }
-}
-
-export async function saveMatches(matches: MatchToSave[]): Promise<Reply> {
+export async function saveMatches(date: string, matches: Array<Pick<TypedMatch, 'name' | 'odds'>>): Promise<Reply> {
   return asOwner(async () => {
-    if (!matches.every((m) => isDate(m.date))) return refused('Choose the day of the matches first.')
+    if (!isDate(date)) return refused('Choose the day of the matches first.')
     if (matches.length > MAX_MATCHES) return refused(`That is too many at once. Save at most ${MAX_MATCHES} matches.`)
-    const saved = await saveMyMatches(matches.map((m) => ({ ...m, name: m.name.slice(0, MAX_NAME) })))
+    const saved = await saveMyMatches(date, matches.map(({ name, odds }) => ({ name: name.slice(0, MAX_NAME), odds })))
     if (!saved) return done('These matches already have a score, so nothing was changed.')
-    const days = new Set(matches.map((m) => m.date))
-    return done(`Saved ${saved} ${saved === 1 ? 'match' : 'matches'}${days.size === 1 ? ` for ${longDate(matches[0].date)}` : ''}.`)
+    return done(`Saved ${saved} ${saved === 1 ? 'match' : 'matches'} for ${longDate(date)}.`)
   })
 }
 

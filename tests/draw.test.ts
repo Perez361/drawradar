@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readCode, readOdds } from '../lib/bet-codes.ts'
+import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
@@ -106,7 +106,8 @@ test('typed matches are read in the ways people write them', () => {
   assert.deepEqual(numbered.odds, { home: 2.5, draw: 3, away: 2.9 })
   assert.equal(parseMatches('  2.30 2.80 3.40')[0].name, '')
   assert.equal(parseMatches('Kotoko vs Hearts')[0].odds, null)
-  assert.equal(parseMatches('Kotoko vs Hearts 2.30')[0].odds, null)
+  assert.deepEqual(parseMatches('Kotoko vs Hearts 2.80')[0].odds, { home: null, draw: 2.8, away: null }, 'only the draw odds')
+  assert.equal(parseMatches('Kotoko vs Hearts 2.30 2.80')[0].odds, null)
   assert.equal(parseMatches('a 2 3 4\n\n  \nb 2 3 4').length, 2)
   assert.equal(parseMatches('2.30 2.80 3.40\n2.10 2.90 3.70').length, 2, 'odds without names')
   assert.deepEqual(parseMatches('Football\nToday\nSign in'), [])
@@ -139,6 +140,8 @@ test('typed odds give the same chance as the picks, and odds that cannot be righ
   const odds = { home: 2.6, draw: 2.7, away: 3.1 }
   assert.equal(chanceFromOdds(start, odds), predictDraw(start, combineBookmakers([odds])!.fairDraw, 'unknown league'))
   assert.equal(chanceFromOdds(start, { home: 2.1, draw: 21, away: 3.5 }), null)
+  const fromDrawOnly = chanceFromOdds(start, { ...odds, home: null, away: null })!
+  assert.ok(Math.abs(fromDrawOnly - chanceFromOdds(start, odds)!) < 0.02, 'the draw odds alone come close')
 })
 
 test('a typed match finds the real one and never another one', () => {
@@ -161,22 +164,39 @@ test('a typed match finds the real one and never another one', () => {
   assert.equal(find('Man Utd vs West Brom', '2026-12-26', [...day, day[0]]), null, 'not certain which one')
 })
 
-test('booking codes and shared links are read, and odds only count when all three are there', () => {
-  assert.deepEqual(readCode(' b99c855 '), { code: 'B99C855', country: null })
-  assert.deepEqual(readCode('Bet with me https://www.sportybet.com/gh/?shareCode=B99C855&c=gh'), { code: 'B99C855', country: 'gh' })
-  assert.deepEqual(readCode('https://www.sportybet.com/ng/m/?shareCode=7B9A2F'), { code: '7B9A2F', country: 'ng' })
-  assert.equal(readCode('Kotoko vs Hearts'), null)
-
-  const event = (outcomes: Array<[string, string]>) => ({
-    home: 'A',
-    away: 'B',
-    kickoff: '',
-    confidence: 'exact',
-    markets: [
-      { key: 'football:full:goals:total:any', outcomes: [{ canonical_outcome: 'over', odds: '1.90' }] },
-      { key: 'football:full:goals:result_3way:any', outcomes: outcomes.map(([canonical_outcome, odds]) => ({ canonical_outcome, odds })) },
+test('a SportyBet booking is read from the text of its picture', () => {
+  // What the text reader made of a real picture, with a long name and another kind of bet added.
+  const picture = (total: string) => `[==
+Booking Code
+Odds ${total}
+Max Bonus 8.00%
+Example Bet
+Stake 100.00
+Payout 67,561.68
+Selections
+&) Draw 3.20
+Exeter City vs Newport County
+1X2
+@) Draw 2.70
+Vision FC (GHA) vs Asante Kotoko
+1X2
+® Draw 2.50
+Union Sportive de la Medina d'Alger vs Olympique
+Akbou
+1X2
+&) Home 2.00
+CODM Meknes vs Maghreb AS de Fes
+1X2
+`
+  assert.deepEqual(readBooking(picture('43.20')), {
+    lines: [
+      'Exeter City vs Newport County 3.20',
+      'Vision FC (GHA) vs Asante Kotoko 2.70',
+      "Union Sportive de la Medina d'Alger vs Olympique Akbou 2.50",
+      'CODM Meknes vs Maghreb AS de Fes',
     ],
+    isExact: true,
   })
-  assert.deepEqual(readOdds(event([['away', '3.40'], ['home', '2.30'], ['draw', '2.80']])), { home: 2.3, draw: 2.8, away: 3.4 })
-  assert.equal(readOdds(event([['home', '2.30'], ['draw', '2.80']])), null)
+  assert.equal(readBooking(picture('48.60')).isExact, false, 'one of the odds was misread')
+  assert.deepEqual(readBooking('a holiday photo'), { lines: [], isExact: false })
 })

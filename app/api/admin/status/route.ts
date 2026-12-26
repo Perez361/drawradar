@@ -7,7 +7,7 @@ import { db, must, type RunRow } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
-const SETTINGS = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'ODDS_API_KEY', 'BSD_API_TOKEN', 'BET_CODES_API_KEY', 'CRON_SECRET'] as const
+const SETTINGS = ['NEXT_PUBLIC_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'ODDS_API_KEY', 'BSD_API_TOKEN', 'CRON_SECRET'] as const
 
 export async function GET(req: NextRequest) {
   const refused = refuse(req)

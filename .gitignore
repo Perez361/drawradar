@@ -43,3 +43,5 @@ yarn-error.log*
 # VSCode
 .vscode/settings.json
 
+# Copied from node_modules by scripts/copy-text-reader.mjs
+/public/ocr/

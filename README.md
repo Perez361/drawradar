@@ -37,16 +37,21 @@ today). Each run:
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and finding their scores |
-| `lib/bet-codes.ts` | Opens SportyBet booking codes, through [Manage Bet Codes](https://managebetcodes.app/docs) |
+| `lib/booking-picture.ts` | Reads the matches from a SportyBet booking picture |
 | `supabase/setup.sql` | The database tables |
 
 ## Checking matches by hand
 
-Leagues without a data source can still be checked: `/check` takes the three odds from any bookmaker,
-typed or pasted from their page, and gives the draw chance from the same model.
+Leagues without a data source can still be checked: `/check` takes the draw odds from any bookmaker
+and gives the draw chance from the same model. Matches can be typed, pasted from a bookmaker's page, or
+read from the picture SportyBet makes when a booking is shared. The picture is read in the browser with
+[Tesseract](https://github.com/naptha/tesseract.js) and is not sent anywhere.
 
-The site owner can also sign in there, with the `CRON_SECRET`, to open SportyBet booking codes, and to
-save matches and see how many of them end in a draw. The daily job fills in the scores of leagues Bzzoiro has, and the owner types in
+SportyBet has no public service for opening booking codes, and it blocks servers that try. That is why
+this uses the picture and not the code.
+
+The site owner can also sign in there, with the `CRON_SECRET`, to save matches and see how many of
+them end in a draw. The daily job fills in the scores of leagues Bzzoiro has, and the owner types in
 the others. It only fills in a score when it is certain which match it is. Saved matches are not
 shown to visitors, do not count in the track record, and the model does not learn from them.
 
@@ -63,7 +68,6 @@ shown to visitors, do not count in the track record, and the model does not lear
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
 | `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, the extra leagues and cups are left out |
-| `BET_CODES_API_KEY` | Optional, to open SportyBet codes. From [managebetcodes.app](https://managebetcodes.app/dashboard/api): 5 codes free, then a paid plan |
 | `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 
 ## Good to know

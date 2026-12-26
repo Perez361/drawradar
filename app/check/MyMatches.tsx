@@ -36,7 +36,7 @@ export default async function MyMatches() {
 
       {problem && <p role="alert" className="text-sm" style={{ color: '#f87171' }}>{problem}</p>}
       {data && list.length === 0 && (
-        <p className="text-sm" style={{ color: 'var(--radar-muted)' }}>None yet. Type some matches above and save them.</p>
+        <p className="text-sm" style={{ color: 'var(--radar-muted)' }}>None yet. Add some matches above and save them.</p>
       )}
       {data && list.length > 0 && (
         <>
