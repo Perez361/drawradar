@@ -37,7 +37,7 @@ today). Each run:
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `lib/source-oddspapi.ts` | The third source, [OddsPapi](https://oddspapi.io): leagues from all over the world that the first two do not have, such as Ghana, Algeria and Iran |
-| `lib/source-kickoff.ts` | The free source for scores, [KickoffAPI](https://kickoffapi.com): nearly every league in the world |
+| `lib/world-scores.ts` | The free sources for scores of nearly every league in the world: [KickoffAPI](https://kickoffapi.com), and [GOAL API](https://goal-api.com) for what it does not have |
 | `lib/team-names.ts` | Recognises the same match in two sources that write the team names differently |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and filling in their scores |
 | `lib/booking-picture.ts` | Reads the matches from a SportyBet booking picture |
@@ -72,7 +72,8 @@ shown to visitors, do not count in the track record, and the model does not lear
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
 | `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, its leagues and cups are left out |
 | `ODDSPAPI_KEY` | Optional. Free from [oddspapi.io](https://oddspapi.io) (250 requests a month). Without it, most African and other smaller leagues are left out |
-| `KICKOFF_API_KEY` | Optional. Free from [kickoffapi.com](https://kickoffapi.com) (100 requests a day, about 5 are needed). Without it, the scores of OddsPapi's leagues cost a request each |
+| `KICKOFF_API_KEY` | Optional. Free from [kickoffapi.com](https://kickoffapi.com) (100 requests a day, about 5 are needed). Without this and `GOAL_API_KEY`, the scores of OddsPapi's leagues cost a request each |
+| `GOAL_API_KEY` | Optional. Free from [goal-api.com](https://goal-api.com) (1,000 requests a day). Gives the scores that KickoffAPI does not have |
 | `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 
 Copy every key in full. Many websites show it with dots, like `abc••••`, and a copy of that does not work.
@@ -85,14 +86,14 @@ The admin page says so.
 - **Three sources:** each league gets its odds from one source only, so no match is counted twice.
   OddsPapi has leagues that we already get elsewhere too. Those are recognised by their matches and
   left out. If one source fails, the others still work and `/admin` shows the problem.
-- **Results:** Bzzoiro and KickoffAPI give these for free. Their matches have other ids and other team
-  names, so they are found by country, kick-off and teams, and left out when that is not certain. Only
-  for a pick that neither of them has, the job pays The Odds API or OddsPapi.
+- **Results:** Bzzoiro, KickoffAPI and GOAL API give these for free, in that order. Their matches have
+  other ids and other team names, so they are found by country, kick-off and teams, and left out when
+  that is not certain. Only for a pick that none of them has, the job pays The Odds API or OddsPapi.
 - **"Powered by KickoffAPI":** this link in the footer is a condition of their free plan. Please keep it.
 - **OddsPapi's requests:** the free 250 a month are about 8 a day. One gives the list of matches and one
   gives the prices of 5 leagues, so the job looks up each match day once and starts with the leagues that
-  usually draw the most. A result costs one too. Without KickoffAPI, a day only gets as many picks from
-  these leagues as there are requests for their results.
+  usually draw the most. A result costs one too. Without KickoffAPI and GOAL API, a day only gets as many
+  picks from these leagues as there are requests for their results.
 - **Vercel Hobby plan:** scheduled jobs may run at most once a day each, and items in `crons` in
   `vercel.json` may only contain `path` and `schedule`. Anything else makes Vercel reject the
   whole deployment, and the site quietly stays on the old version.

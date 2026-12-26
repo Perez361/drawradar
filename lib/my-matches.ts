@@ -7,7 +7,6 @@ import type { BsdApi } from './bsd-api'
 import { addDays, utcDate } from './dates'
 import { allRows, db, must, type MatchRow, type MyMatchRow } from './db'
 import { chanceFromOdds } from './draw-model'
-import type { KickoffApi } from './kickoff-api'
 import { ODDSPAPI_KEYS } from './leagues'
 import { getCurrentModel } from './queries'
 import type { Score } from './save-matches'
@@ -64,13 +63,11 @@ interface Played extends Teams {
   kickoff: string
   score: Score | null
 }
-const scoreFrom = (home: number | null, away: number | null) => (home === null || away === null ? null : { home, away })
+/** Every match that a source knows around these days, the first day first. */
+export type MatchesOn = (dates: string[]) => Promise<Played[]>
 
-/**
- * Fills in the scores of saved matches, and returns how many. Bzzoiro and KickoffAPI know most leagues
- * in the world. Where they do not, a score we paid OddsPapi for can help. The owner types in the rest.
- */
-export async function fillInMyScores(bsd: BsdApi | null, kickoff: KickoffApi | null, now: Date): Promise<number> {
+/** Fills in the scores that one source has for the saved matches, and returns how many. */
+export async function fillInMyScores(matchesOn: MatchesOn, now: Date): Promise<number> {
   const today = utcDate(now)
   const waiting: MyMatchRow[] = await must(
     db()
@@ -83,15 +80,10 @@ export async function fillInMyScores(bsd: BsdApi | null, kickoff: KickoffApi | n
   )
   if (!waiting.length) return 0
 
-  const dates = [...new Set(waiting.map((m) => m.match_date))]
-  const sources: Played[][] = [
-    bsd ? await bsdMatches(bsd, addDays(dates[0], -1), today) : [],
-    kickoff ? await kickoff.matches(dates) : [],
-    await oddsPapiMatches(dates[0], today),
-  ]
+  const matches = await matchesOn([...new Set(waiting.map((m) => m.match_date))])
   let filledIn = 0
   for (const m of waiting) {
-    const score = sources.map((matches) => findMatch(m, matches)?.score).find(Boolean)
+    const score = findMatch(m, matches)?.score
     if (!score) continue
     await saveMyScore(m.id, score)
     filledIn++
@@ -99,25 +91,30 @@ export async function fillInMyScores(bsd: BsdApi | null, kickoff: KickoffApi | n
   return filledIn
 }
 
-async function bsdMatches(bsd: BsdApi, from: string, to: string): Promise<Played[]> {
-  return (await bsd.matches(from, to)).map((m) => ({
-    home_team: m.home_team,
-    away_team: m.away_team,
-    kickoff: m.event_date,
-    score: m.status === 'finished' ? scoreFrom(m.home_score, m.away_score) : null,
-  }))
-}
+const scoreFrom = (home: number | null, away: number | null) => (home === null || away === null ? null : { home, away })
 
-async function oddsPapiMatches(from: string, to: string): Promise<Played[]> {
-  const rows = await allRows<MatchRow>((a, b) =>
+export const bsdScores =
+  (bsd: BsdApi): MatchesOn =>
+  async (dates) =>
+    // One day more on both sides, because a late match can fall on another day in UTC.
+    (await bsd.matches(addDays(dates[0], -1), addDays(dates[dates.length - 1], 1))).map((m) => ({
+      home_team: m.home_team,
+      away_team: m.away_team,
+      kickoff: m.event_date,
+      score: m.status === 'finished' ? scoreFrom(m.home_score, m.away_score) : null,
+    }))
+
+/** Our own matches from OddsPapi. If one was a pick, we may have paid for its score. */
+export const oddsPapiScores: MatchesOn = async (dates) => {
+  const rows = await allRows<MatchRow>((from, to) =>
     db()
       .from('draw_matches')
       .select('*')
       .like('league', ODDSPAPI_KEYS)
-      .gte('match_date', from)
-      .lte('match_date', to)
+      .gte('match_date', dates[0])
+      .lte('match_date', dates[dates.length - 1])
       .order('id')
-      .range(a, b),
+      .range(from, to),
   )
   return rows.map((m) => ({ ...m, score: scoreFrom(m.home_goals, m.away_goals) }))
 }

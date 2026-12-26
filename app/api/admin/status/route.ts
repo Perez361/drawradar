@@ -15,6 +15,7 @@ const SETTINGS = [
   'BSD_API_TOKEN',
   'ODDSPAPI_KEY',
   'KICKOFF_API_KEY',
+  'GOAL_API_KEY',
   'CRON_SECRET',
 ] as const
 

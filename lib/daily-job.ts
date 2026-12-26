@@ -7,26 +7,27 @@
 //   4. Save the matches most likely to end in a draw.
 //
 // Every step can safely be repeated, so if one run fails, the next one catches up. Matches come
-// from three separate sources and scores from a fourth, and if one of them fails the others still work.
+// from three separate sources and scores from two more, and if one of them fails the others still work.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BsdApi } from './bsd-api'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { allRows, db, must, type MatchRow, type PickRow } from './db'
 import { learn, predictDraw, type DrawModel } from './draw-model'
+import { GoalApi } from './goal-api'
 import { isCompleteKey } from './keys'
 import { KickoffApi } from './kickoff-api'
 import { isOddsPapiLeague, STARTING_MODEL } from './leagues'
-import { fillInMyScores } from './my-matches'
+import { bsdScores, fillInMyScores, oddsPapiScores, type MatchesOn } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { OddsPapi } from './oddspapi'
 import { choosePicks } from './picks'
 import type { MarketUpdate, Settled } from './save-matches'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
-import { saveKickoffResults } from './source-kickoff'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
 import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
 import { isSameMatch } from './team-names'
+import { saveWorldScores } from './world-scores'
 
 /** From this hour (UTC) the job prepares tomorrow's picks. Before it, today's. */
 const EVENING_HOUR = 20
@@ -53,6 +54,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
   const bsd = process.env.BSD_API_TOKEN ? new BsdApi(process.env.BSD_API_TOKEN) : null
   const oddsPapi = process.env.ODDSPAPI_KEY ? new OddsPapi(process.env.ODDSPAPI_KEY) : null
   const kickoff = process.env.KICKOFF_API_KEY ? new KickoffApi(process.env.KICKOFF_API_KEY) : null
+  const goal = process.env.GOAL_API_KEY ? new GoalApi(process.env.GOAL_API_KEY) : null
   if (!oddsApi && !bsd) throw new Error('ODDS_API_KEY is not set.')
 
   const [last] = await must(
@@ -89,6 +91,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       [bsd, 'BSD_API_TOKEN'],
       [oddsPapi, 'ODDSPAPI_KEY'],
       [kickoff, 'KICKOFF_API_KEY'],
+      [goal, 'GOAL_API_KEY'],
     ] as const) {
       if (source && !isCompleteKey(process.env[name]!)) {
         problems.set(source, `${name} in Vercel is not the complete key. Copy the full key again.`)
@@ -117,22 +120,30 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       (oddsApi.creditsLeft === null || oddsApi.creditsLeft >= credits)
 
     const nothing: Settled = { settled: 0, draws: 0 }
+    const results: Settled[] = []
+    const saveResults = async (source: object, step: () => Promise<Settled>) => {
+      results.push(await attempt(source, nothing, step))
+    }
     // The free sources go first. The other two only pay for picks that still have no result.
-    const a = bsd ? await attempt(bsd, nothing, () => saveBsdResults(supabase, bsd, now)) : nothing
-    const none = { ...nothing, notOverYet: new Set<string>() }
-    const b = kickoff ? await attempt(kickoff, none, () => saveKickoffResults(supabase, kickoff, now)) : none
-    const c = oddsApi ? await attempt(oddsApi, nothing, () => saveOddsApiResults(supabase, oddsApi, canSpend, now)) : nothing
-    const d = oddsPapi
-      ? await attempt(oddsPapi, nothing, () => saveOddsPapiResults(supabase, oddsPapi, date, now, b.notOverYet))
-      : nothing
-    const settled = a.settled + b.settled + c.settled + d.settled
-    const draws = a.draws + b.draws + c.draws + d.draws
+    const world = [kickoff, goal].filter((api) => api !== null)
+    const notOverYet = new Set<string>()
+    if (bsd) await saveResults(bsd, () => saveBsdResults(supabase, bsd, now))
+    for (const api of world) await saveResults(api, () => saveWorldScores(supabase, api, now, notOverYet))
+    if (oddsApi) await saveResults(oddsApi, () => saveOddsApiResults(supabase, oddsApi, canSpend, now))
+    if (oddsPapi) await saveResults(oddsPapi, () => saveOddsPapiResults(supabase, oddsPapi, date, now, notOverYet))
+    const settled = results.reduce((total, r) => total + r.settled, 0)
+    const draws = results.reduce((total, r) => total + r.draws, 0)
     if (settled) notes.push(`Results saved: ${draws} of ${count(settled, 'pick')} ended in a draw.`)
     await forgetOldMatches(supabase, now)
 
-    // This counts as a step of its own, so if it fails the picks still go ahead.
-    const working = <T extends object>(source: T | null) => (source && !problems.has(source) ? source : null)
-    const filledIn = await attempt({}, 0, () => fillInMyScores(working(bsd), working(kickoff), now))
+    let filledIn = 0
+    const fillIn = async (source: object, matchesOn: MatchesOn) => {
+      // This counts as a step of its own, so if it fails the source can still help with the picks.
+      if (!problems.has(source)) filledIn += await attempt({}, 0, () => fillInMyScores(matchesOn, now))
+    }
+    if (bsd) await fillIn(bsd, bsdScores(bsd))
+    for (const api of world) await fillIn(api, (dates) => api.matches(dates))
+    await fillIn({}, oddsPapiScores)
     if (filledIn) notes.push(`Filled in the score of ${count(filledIn, 'saved match', 'saved matches')}.`)
 
     const { model, version, trainedOn, isNew } = await learnFromResults(supabase)
@@ -164,7 +175,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     }
 
     const cancelled = new Set(markets.flatMap((m) => [...m.cancelled]))
-    const maxFromOddsPapi = affordablePicks(oddsPapi, now, working(kickoff) !== null)
+    const maxFromOddsPapi = affordablePicks(oddsPapi, now, world.some((api) => !problems.has(api)))
     const picks = await savePicks(supabase, date, model, version, now, cancelled, maxFromOddsPapi)
     notes.push(`${count(picks.total, 'pick')} for ${date}, chosen from ${count(picks.checked, 'match', 'matches')}.`)
     for (const problem of new Set(problems.values())) notes.push(`Problem: ${problem}`)

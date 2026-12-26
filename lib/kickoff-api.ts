@@ -6,7 +6,7 @@
 //
 // This uses version 1 of their API, because only that one has the country and the score after 90 minutes.
 
-import type { RealMatch } from './team-names'
+import type { WorldMatch } from './world-scores'
 
 const BASE_URL = 'https://api.kickoffapi.com/api/v1'
 const PAGE_SIZE = 2000
@@ -14,11 +14,6 @@ const RETRY_WAIT_MS = 2000
 
 /** Full time, after extra time, and after penalties. All three have a score after 90 minutes. */
 const OVER = ['FT', 'AET', 'PEN']
-
-export interface KickoffMatch extends RealMatch {
-  /** The score after 90 minutes, which is when a draw counts. Null if the match is not over. */
-  score: { home: number; away: number } | null
-}
 
 export interface KickoffRow {
   fixture: { date: string; status: { short: string } }
@@ -29,15 +24,15 @@ export interface KickoffRow {
 
 export class KickoffApi {
   private readonly key: string
-  private readonly days = new Map<string, KickoffMatch[]>()
+  private readonly days = new Map<string, WorldMatch[]>()
 
   constructor(key: string) {
     this.key = key
   }
 
   /** Every match in the world on these days. Each day is only asked for once. */
-  async matches(dates: Iterable<string>): Promise<KickoffMatch[]> {
-    const all: KickoffMatch[] = []
+  async matches(dates: Iterable<string>): Promise<WorldMatch[]> {
+    const all: WorldMatch[] = []
     for (const date of new Set(dates)) {
       if (!this.days.has(date)) this.days.set(date, await this.matchesOn(date))
       all.push(...this.days.get(date)!)
@@ -45,7 +40,7 @@ export class KickoffApi {
     return all
   }
 
-  private async matchesOn(date: string): Promise<KickoffMatch[]> {
+  private async matchesOn(date: string): Promise<WorldMatch[]> {
     const rows: KickoffRow[] = []
     for (;;) {
       const page = await this.get({ date, format: 'nested', limit: String(PAGE_SIZE), cursor: String(rows.length) })
@@ -80,7 +75,7 @@ export class KickoffApi {
 }
 
 /** One incomplete match, somewhere in the world, must not spoil the rest. */
-export function readRow(row: KickoffRow): KickoffMatch[] {
+export function readRow(row: KickoffRow): WorldMatch[] {
   const [home_team, away_team, kickoff] = [row.teams?.home?.name, row.teams?.away?.name, row.fixture?.date]
   if (!home_team || !away_team || !kickoff) return []
   const { home, away } = row.score?.fulltime ?? {}

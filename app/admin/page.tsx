@@ -37,7 +37,8 @@ const LABELS = { Worked: GREEN, 'Worked, with a problem': AMBER, Failed: RED, 'N
 const WITHOUT: Record<string, string> = {
   BSD_API_TOKEN: 'Morocco, Tunisia and other extra leagues are left out. ',
   ODDSPAPI_KEY: 'Ghana, Algeria and hundreds of other leagues are left out. ',
-  KICKOFF_API_KEY: 'The scores of these leagues use up OddsPapi requests instead. ',
+  KICKOFF_API_KEY: 'The scores of these leagues come from GOAL API, or use up OddsPapi requests. ',
+  GOAL_API_KEY: 'Scores that KickoffAPI does not have use up OddsPapi requests. ',
 }
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }

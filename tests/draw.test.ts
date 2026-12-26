@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { readRow as readGoalRow, type GoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
 import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
 import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
@@ -374,4 +375,18 @@ test('KickoffAPI scores count after 90 minutes, and only when the match is over'
 test('a key that was copied with its dots is not complete', () => {
   for (const key of ['abc_Def-123', ' abc123\n', 'eyJ0.a-b_c+/=']) assert.ok(isCompleteKey(key), key)
   for (const key of ['ft_default_5b6••••••', 'abc…xyz', 'abc\n123', '']) assert.ok(!isCompleteKey(key), key)
+})
+
+test('GOAL API scores count only when the match is over', () => {
+  const row = (matchStatus: string, homeTeamScore: string | null, awayTeamScore: string | null): GoalRow => ({
+    kickoffUtc: '2026-12-26T16:30:00.000Z', countryName: 'Senegal', homeTeamName: 'Wally Daan', awayTeamName: 'Teungueth',
+    matchStatus, homeTeamScore, awayTeamScore,
+  })
+  assert.deepEqual(readGoalRow(row('FINISHED', '0', '0')), [
+    { kickoff: '2026-12-26T16:30:00.000Z', country: 'Senegal', home_team: 'Wally Daan', away_team: 'Teungueth', score: { home: 0, away: 0 } },
+  ])
+  assert.equal(readGoalRow(row('LIVE', '1', '1'))[0].score, null)
+  assert.equal(readGoalRow(row('SCHEDULED', '', ''))[0].score, null)
+  assert.equal(readGoalRow(row('FINISHED', '', null))[0].score, null)
+  assert.deepEqual(readGoalRow({ ...row('FINISHED', '1', '0'), awayTeamName: '' }), [])
 })

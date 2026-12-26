@@ -2,10 +2,10 @@
 //
 //   1 for the list of matches
 //   1 for the prices of 5 leagues
-//   1 for the result of a pick that KickoffAPI does not have
+//   1 for the result of a pick that no free source has
 //
-// So this is done once for each match day, and results come first. Without KickoffAPI every result
-// costs a request, and then a day only gets as many picks from these leagues as we can pay for.
+// So this is done once for each match day, and results come first. Without a free source for scores every
+// result costs a request, and then a day only gets as many picks from these leagues as we can pay for.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
@@ -50,7 +50,7 @@ export function affordablePicks(api: OddsPapi | null, now: Date, hasFreeScores: 
 }
 
 /**
- * Pays for the results of picks that no free source has. `notOverYet` are the ones KickoffAPI knows, so
+ * Pays for the results of picks that no free source has. `notOverYet` are the ones a free source knows, so
  * those get a day to come in for free.
  */
 export async function saveOddsPapiResults(
