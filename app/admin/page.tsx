@@ -26,7 +26,10 @@ const GREEN = '#00ff87'
 const RED = '#f87171'
 const AMBER = '#f59e0b'
 const LABELS = { Worked: GREEN, 'Worked, with a problem': AMBER, Failed: RED, 'Not finished': AMBER }
-const WITHOUT: Record<string, string> = { BSD_API_TOKEN: 'African and other extra leagues are left out. ' }
+const WITHOUT: Record<string, string> = {
+  BSD_API_TOKEN: 'African and other extra leagues are left out. ',
+  BET_CODES_API_KEY: 'SportyBet codes cannot be opened on /check. ',
+}
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }
 

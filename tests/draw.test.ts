@@ -1,6 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readCode, readOdds } from '../lib/bet-codes.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
@@ -158,4 +159,24 @@ test('a typed match finds the real one and never another one', () => {
   assert.equal(find('Al Ahli Tripoli vs Al Ittihad'), null, 'another club with almost the same name')
   assert.equal(find('Man Utd vs West Brom', '2026-12-28'), null, 'another day')
   assert.equal(find('Man Utd vs West Brom', '2026-12-26', [...day, day[0]]), null, 'not certain which one')
+})
+
+test('booking codes and shared links are read, and odds only count when all three are there', () => {
+  assert.deepEqual(readCode(' b99c855 '), { code: 'B99C855', country: null })
+  assert.deepEqual(readCode('Bet with me https://www.sportybet.com/gh/?shareCode=B99C855&c=gh'), { code: 'B99C855', country: 'gh' })
+  assert.deepEqual(readCode('https://www.sportybet.com/ng/m/?shareCode=7B9A2F'), { code: '7B9A2F', country: 'ng' })
+  assert.equal(readCode('Kotoko vs Hearts'), null)
+
+  const event = (outcomes: Array<[string, string]>) => ({
+    home: 'A',
+    away: 'B',
+    kickoff: '',
+    confidence: 'exact',
+    markets: [
+      { key: 'football:full:goals:total:any', outcomes: [{ canonical_outcome: 'over', odds: '1.90' }] },
+      { key: 'football:full:goals:result_3way:any', outcomes: outcomes.map(([canonical_outcome, odds]) => ({ canonical_outcome, odds })) },
+    ],
+  })
+  assert.deepEqual(readOdds(event([['away', '3.40'], ['home', '2.30'], ['draw', '2.80']])), { home: 2.3, draw: 2.8, away: 3.4 })
+  assert.equal(readOdds(event([['home', '2.30'], ['draw', '2.80']])), null)
 })

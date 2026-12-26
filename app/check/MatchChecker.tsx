@@ -3,6 +3,8 @@
 import { useState, useTransition } from 'react'
 import { saveMatches } from './actions'
 import { ask, type Reply } from './ask'
+import BookingCode, { type BookingSettings } from './BookingCode'
+import type { BookedMatch } from '@/lib/bet-codes'
 import { chanceFromOdds } from '@/lib/draw-model'
 import { MAX_PICKS, MIN_DRAW_CHANCE } from '@/lib/picks'
 import { parseMatches, type TypedMatch } from '@/lib/typed-matches'
@@ -18,18 +20,32 @@ interface Props {
   intercept: number
   slope: number
   todaysChances: number[]
-  /** Today's date for the owner, who can save matches. Null for visitors. */
-  saveDate: string | null
+  /** Only the owner can open booking codes and save matches. Null for visitors. */
+  owner: { today: string; booking: BookingSettings } | null
 }
 
-interface Checked extends TypedMatch {
+/** A match from a booking code also has its own date and a note with what was booked. */
+interface Entry extends TypedMatch {
+  date?: string
+  note?: string
+}
+
+interface Checked extends Entry {
   chance: number | null
   verdict: string
   color: string
 }
 
-export default function MatchChecker({ intercept, slope, todaysChances, saveDate }: Props) {
+function fromBooking({ name, pick, odds, kickoff }: BookedMatch): Entry {
+  const time = kickoff && new Date(kickoff).toLocaleString('en-GB', {
+    weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+  })
+  return { line: name, name, odds, date: kickoff?.slice(0, 10), note: `Booked: ${pick}${time ? ` · ${time} UTC` : ''}` }
+}
+
+export default function MatchChecker({ intercept, slope, todaysChances, owner }: Props) {
   const [text, setText] = useState('')
+  const [booked, setBooked] = useState<BookedMatch[]>([])
   const [showAll, setShowAll] = useState(false)
   /** Ticks changed by hand. Without a change, the best 10 are ticked. */
   const [ticks, setTicks] = useState<Record<string, boolean>>({})
@@ -37,8 +53,11 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
   const [reply, setReply] = useState<Reply | null>(null)
   const [saving, startSaving] = useTransition()
 
-  const check = (match: TypedMatch): Checked => {
-    if (!match.odds) return { ...match, chance: null, verdict: 'Add the three odds: home, draw, away.', color: AMBER }
+  const check = (match: Entry): Checked => {
+    if (!match.odds) {
+      const verdict = match.note ? 'No home, draw and away odds found for this match.' : 'Add the three odds: home, draw, away.'
+      return { ...match, chance: null, verdict, color: AMBER }
+    }
     const chance = chanceFromOdds({ intercept, slope }, match.odds)
     if (chance === null) {
       return { ...match, chance, verdict: 'These odds do not fit together. Check for a typing mistake.', color: AMBER }
@@ -51,26 +70,32 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
       : { ...match, chance, verdict: 'Not strong enough for today’s Top 10', color: GREY }
   }
 
-  const typed = parseMatches(text).map(check)
-  const results = [...typed].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
+  const typed = parseMatches(text)
+  const entries = [...booked.map(fromBooking), ...typed].map(check)
+  const results = [...entries].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
   const canSave = (r: Checked) => r.chance !== null && r.name !== ''
   const isTicked = (r: Checked, place: number) => canSave(r) && (ticks[r.name] ?? place < MAX_PICKS)
   const ticked = new Set(results.filter(isTicked))
 
-  const date = chosenDate ?? saveDate ?? ''
+  const date = chosenDate ?? owner?.today ?? ''
   const save = () =>
     startSaving(async () => {
-      const chosen = typed.filter((r) => ticked.has(r)).map(({ name, odds }) => ({ name, odds }))
-      const answer = await ask(() => saveMatches(date, chosen))
+      const chosen = entries.filter((r) => ticked.has(r)).map((r) => ({ name: r.name, odds: r.odds, date: r.date ?? date }))
+      const answer = await ask(() => saveMatches(chosen))
       setReply(answer)
       if (!answer.ok) return
       // Typed lines that could not be saved stay, so they can be corrected.
-      setText(typed.filter((r) => !canSave(r) && !r.line.includes('\n')).map((r) => r.line).join('\n'))
+      setText(entries.filter((r) => !r.note && !canSave(r) && !r.line.includes('\n')).map((r) => r.line).join('\n'))
+      setBooked([])
       setTicks({})
     })
 
   return (
     <>
+      {owner && (
+        <BookingCode settings={owner.booking} onOpen={(matches) => { setBooked(matches); setTicks({}); setReply(null) }} />
+      )}
+
       <div className="rounded-xl p-4 sm:p-6 mb-6" style={card}>
         <label htmlFor="matches" className="block font-semibold mb-1">Your matches</label>
         <p id="matches-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
@@ -105,7 +130,7 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
               style={i > 0 ? { borderTop: '1px solid var(--radar-border)' } : undefined}
             >
               <label className="flex-1 min-w-0 flex items-center gap-3">
-                {saveDate !== null && (
+                {owner && (
                   <input
                     type="checkbox"
                     disabled={!canSave(r)}
@@ -118,6 +143,7 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
                 <span className="min-w-0">
                   <span className="block font-semibold text-sm sm:text-base break-words">{r.name || r.line}</span>
                   <span className="block text-sm" style={{ color: r.color }}>{r.verdict}</span>
+                  {r.note && <span className="block text-xs mt-0.5" style={{ color: 'var(--radar-muted)' }}>{r.note}</span>}
                 </span>
               </label>
               {r.chance !== null && (
@@ -138,22 +164,26 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
         </ul>
       )}
 
-      {saveDate !== null && results.length > 0 && (
+      {owner && results.length > 0 && (
         <form
           className="rounded-xl px-4 sm:px-5 py-4 mb-6 flex flex-wrap items-center gap-3 text-sm"
           style={card}
           onSubmit={(e) => { e.preventDefault(); save() }}
         >
-          <label htmlFor="match-day" className="font-semibold">Match day</label>
-          <input
-            id="match-day"
-            type="date"
-            required
-            value={date}
-            onChange={(e) => setChosenDate(e.target.value)}
-            className="rounded px-3 py-2 text-base sm:text-sm"
-            style={{ ...field, colorScheme: 'dark' }}
-          />
+          {typed.length > 0 && (
+            <>
+              <label htmlFor="match-day" className="font-semibold">Match day</label>
+              <input
+                id="match-day"
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setChosenDate(e.target.value)}
+                className="rounded px-3 py-2 text-base sm:text-sm"
+                style={{ ...field, colorScheme: 'dark' }}
+              />
+            </>
+          )}
           <button
             type="submit"
             disabled={saving || ticked.size === 0}

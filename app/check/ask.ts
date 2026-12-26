@@ -4,7 +4,7 @@ export interface Reply {
 }
 
 /** Runs something on the server. A lost connection becomes a message instead of a crash. */
-export async function ask(action: () => Promise<Reply>): Promise<Reply> {
+export async function ask<T extends Reply>(action: () => Promise<T>): Promise<T | Reply> {
   try {
     return await action()
   } catch {

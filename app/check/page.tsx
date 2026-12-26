@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import Header from '../components/Header'
 import MatchChecker from './MatchChecker'
 import MyMatches from './MyMatches'
 import SignIn from './SignIn'
 import { isOwner } from '@/lib/auth'
+import { COUNTRIES } from '@/lib/bet-codes'
 import { utcDate } from '@/lib/dates'
 import { getCurrentModel, getDay } from '@/lib/queries'
 import { STARTING_MODEL } from '@/lib/leagues'
@@ -24,6 +26,8 @@ async function load() {
 
 export default async function CheckPage() {
   const [{ model, todaysChances }, owner] = await Promise.all([load(), isOwner()])
+  // Vercel adds the visitor's country to every request.
+  const country = (await headers()).get('x-vercel-ip-country')?.toLowerCase() ?? ''
   return (
     <div className="min-h-screen" style={{ background: 'var(--radar-bg)' }}>
       <Header />
@@ -37,7 +41,14 @@ export default async function CheckPage() {
           intercept={model.intercept}
           slope={model.slope}
           todaysChances={todaysChances}
-          saveDate={owner ? utcDate() : null}
+          owner={owner ? {
+            today: utcDate(),
+            booking: {
+              isReady: Boolean(process.env.BET_CODES_API_KEY),
+              countries: Object.entries(COUNTRIES).map(([code, { name }]) => ({ code, name })),
+              country: country in COUNTRIES ? country : '',
+            },
+          } : null}
         />
         {owner ? <MyMatches /> : <SignIn />}
         <p className="text-sm" style={{ color: 'var(--radar-muted)' }}>
