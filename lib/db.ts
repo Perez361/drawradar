@@ -1,0 +1,92 @@
+// Database access. Server only: it uses the service role key, which must never reach a browser.
+// The tables are created by supabase/setup.sql.
+
+import { createClient, type PostgrestError, type SupabaseClient } from '@supabase/supabase-js'
+
+export interface MatchRow {
+  id: string
+  league: string
+  match_date: string
+  kickoff: string
+  home_team: string
+  away_team: string
+  home_odds: number
+  draw_odds: number
+  away_odds: number
+  fair_home: number
+  fair_draw: number
+  fair_away: number
+  books: number
+  status: 'scheduled' | 'finished' | 'no_result'
+  home_goals: number | null
+  away_goals: number | null
+  is_draw: boolean | null
+}
+
+export interface PickRow {
+  pick_date: string
+  match_id: string
+  rank: number
+  league: string
+  kickoff: string
+  home_team: string
+  away_team: string
+  draw_odds: number
+  draw_chance: number
+  model_version: number
+  outcome: 'draw' | 'no_draw' | 'void' | null
+  home_goals: number | null
+  away_goals: number | null
+}
+
+export interface RunRow {
+  id: number
+  started_at: string
+  finished_at: string | null
+  trigger: 'schedule' | 'admin'
+  status: 'running' | 'ok' | 'error'
+  message: string
+  credits_left: number | null
+}
+
+export interface TierRecord {
+  tier: number
+  settled: number
+  draws: number
+  expected: number
+  days: number
+  days_with_draw: number
+}
+
+let client: SupabaseClient | undefined
+
+export function db(): SupabaseClient {
+  if (client) return client
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must both be set.')
+  }
+  client = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    // Never let Next.js cache a database answer, or the page could show old picks.
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
+  })
+  return client
+}
+
+/** Returns the data, or throws an error that says what to do. */
+export async function must<T>(
+  query: PromiseLike<{ data: T; error: PostgrestError | null }>,
+): Promise<NonNullable<T>> {
+  const { data, error } = await query
+  if (error) {
+    const tableMissing = error.code === 'PGRST205' || error.code === '42P01'
+    throw new Error(
+      tableMissing
+        ? 'The database tables are missing. Run supabase/setup.sql in the Supabase SQL Editor.'
+        : `Database error: ${error.message}`,
+    )
+  }
+  return data as NonNullable<T>
+}

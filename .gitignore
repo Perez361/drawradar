@@ -28,6 +28,8 @@ yarn.lock
 /.next/cache/.tracker
 /next-build-stamp
 
+*.tsbuildinfo
+
 # Production
 /build
 /dist

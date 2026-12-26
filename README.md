@@ -1,0 +1,75 @@
+# DrawRadar
+
+Picks the football matches most likely to end in a draw: a Top 10 every day, with the best of
+them marked as Best 5 and Best 3. Every pick and its result is kept, and the model keeps
+learning from finished matches.
+
+## What to expect
+
+Draws are hard to predict. This is what the daily job scored when it was replayed over four full
+past seasons (2021/22, 2022/23, 2023/24 and 2025/26) using only what was known before each match:
+
+| | Picks that were draws | Days with at least one draw |
+|---|---|---|
+| Best 3 | 33% | 65% |
+| Best 5 | 32% | 78% |
+| Top 10 | 31% | 87% |
+| A random match | about 26% | |
+
+If a change to the model claims 50% or more, check it for a mistake before believing it.
+
+## How it works
+
+`/api/trigger-predictions` runs twice a day, at about 23:00 UTC (for tomorrow) and 05:00 UTC (for
+today). Each run:
+
+1. saves the results of earlier picks
+2. re-learns the model from every finished match
+3. looks up bookmaker prices for the next match day
+4. saves the 10 most likely draws
+
+| File | What it does |
+|---|---|
+| `lib/daily-job.ts` | The four steps above |
+| `lib/draw-model.ts` | Turns bookmaker prices into a draw chance, and learns from results |
+| `lib/picks.ts` | Chooses and ranks the picks |
+| `lib/leagues.ts` | The leagues we follow. Add one here |
+| `lib/odds-api.ts` | The Odds API client |
+| `supabase/setup.sql` | The database tables |
+
+## Setup
+
+1. **Database:** open Supabase → SQL Editor, paste all of `supabase/setup.sql` and press Run.
+2. **Settings:** in Vercel → Settings → Environment Variables, add the four below, then redeploy.
+3. **Check:** open `/admin` on your site and enter your `CRON_SECRET`. It shows anything that is
+   missing, and **Run update now** creates the first picks.
+
+| Name | Where to find it |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
+| `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
+| `CRON_SECRET` | Any long random text you choose. It is also the admin password |
+
+## Good to know
+
+- **Credits:** the free 500 credits a month are enough. The job spreads them over the month, and
+  skips the leagues with the fewest draws first if they run short.
+- **Vercel Hobby plan:** scheduled jobs may run at most once a day each, and items in `crons` in
+  `vercel.json` may only contain `path` and `schedule`. Anything else makes Vercel reject the
+  whole deployment, and the site quietly stays on the old version.
+- **Supabase free plan:** projects are paused after about a week without activity. The daily job
+  keeps yours awake. If it was ever off for longer, restore the project in the Supabase dashboard.
+- **API-Football:** do not use its free plan from Vercel. It suspends free accounts that are used
+  from shared cloud addresses.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+```bash
+npm test
+```

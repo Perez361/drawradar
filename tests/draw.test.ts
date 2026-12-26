@@ -1,0 +1,74 @@
+// Run with: npm test
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { finalScore, pricesOf } from '../lib/odds-api.ts'
+import { choosePicks, type Candidate } from '../lib/picks.ts'
+
+const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
+const now = new Date('2026-12-26T12:00:00Z')
+const match = (id: string, drawChance: number, kickoff = '2026-12-26T15:00:00Z'): Candidate => ({ id, drawChance, kickoff })
+
+test('bookmaker margin is removed and one odd price does not matter', () => {
+  const normal = { home: 2.5, draw: 3.2, away: 2.9 }
+  const price = combineBookmakers([normal, normal, { home: 2.5, draw: 9, away: 2.9 }, normal])!
+  assert.ok(Math.abs(price.fairHome + price.fairDraw + price.fairAway - 1) < 1e-9)
+  assert.equal(price.draw, 3.2)
+  assert.ok(price.fairDraw < 1 / 3.2, 'the fair chance is lower than 1 / odds')
+  assert.equal(combineBookmakers([{ home: 0, draw: 3, away: 2 }]), null)
+  assert.equal(combineBookmakers([normal, normal], 3), null)
+})
+
+test('a higher market chance and a draw-heavy league both raise the draw chance', () => {
+  assert.ok(predictDraw(start, 0.32, 'x') > predictDraw(start, 0.25, 'x'))
+  assert.ok(predictDraw(start, 0.3, 'italy_b') > predictDraw(start, 0.3, 'x'))
+})
+
+test('learning moves towards the results, slowly at first', () => {
+  const results = (n: number, drawRate: number) =>
+    Array.from({ length: n }, (_, i) => ({ league: 'x', fairDraw: 0.27, isDraw: (i % 100) < drawRate * 100 }))
+  const before = predictDraw(start, 0.27, 'x')
+  const afterFew = predictDraw(learn(start, results(100, 0.4)), 0.27, 'x')
+  const afterMany = predictDraw(learn(start, results(10_000, 0.4)), 0.27, 'x')
+  assert.ok(afterFew > before && afterFew - before < 0.02, 'a few results only nudge it')
+  assert.ok(Math.abs(afterMany - 0.4) < 0.04, 'many results take over')
+  assert.deepEqual(learn(start, []), start)
+})
+
+test('picks are the likeliest draws, and weak matches are skipped', () => {
+  const day = [match('a', 0.31), match('b', 0.35), match('c', 0.2), match('d', 0.33)]
+  assert.deepEqual(choosePicks(day, [], now).picks, [
+    { id: 'b', rank: 1 },
+    { id: 'd', rank: 2 },
+    { id: 'a', rank: 3 },
+  ])
+  const busy = Array.from({ length: 40 }, (_, i) => match(`m${i}`, 0.27 + i / 1000))
+  assert.equal(choosePicks(busy, [], now).picks.length, 10)
+})
+
+test('a pick is locked once its match has started, others can still be replaced', () => {
+  const current = [
+    { id: 'started', kickoff: '2026-12-26T11:00:00Z', rank: 1 },
+    { id: 'weaker', kickoff: '2026-12-26T18:00:00Z', rank: 2 },
+  ]
+  const better = Array.from({ length: 9 }, (_, i) => match(`new${i}`, 0.4 - i / 100))
+  const choice = choosePicks([...better, match('weaker', 0.27), match('late', 0.5, '2026-12-26T11:30:00Z')], current, now)
+  assert.ok(!choice.picks.some((p) => p.rank === 1), 'rank 1 belongs to the locked pick')
+  assert.ok(!choice.picks.some((p) => p.id === 'late'), 'a match that has started is never picked')
+  assert.deepEqual(choice.dropped, ['weaker'])
+})
+
+test('scores and prices are read by team name, not by position', () => {
+  const base = { id: '1', sport_key: 'x', commence_time: '', home_team: 'Rovers', away_team: 'United' }
+  const scores = [{ name: 'United', score: '1' }, { name: 'Rovers', score: '2' }]
+  assert.deepEqual(finalScore({ ...base, completed: true, scores }), { home: 2, away: 1 })
+  assert.equal(finalScore({ ...base, completed: false, scores }), null)
+  assert.equal(finalScore({ ...base, completed: true, scores: null }), null)
+
+  const outcomes = [{ name: 'Draw', price: 3.1 }, { name: 'United', price: 2.8 }, { name: 'Rovers', price: 2.6 }]
+  const books = [
+    { key: 'good', markets: [{ key: 'h2h', outcomes }] },
+    { key: 'no draw price', markets: [{ key: 'h2h', outcomes: outcomes.slice(1) }] },
+  ]
+  assert.deepEqual(pricesOf({ ...base, bookmakers: books }), [{ home: 2.6, draw: 3.1, away: 2.8 }])
+})

@@ -1,0 +1,85 @@
+// What the pages read from the database.
+
+import { addDays, utcDate } from './dates'
+import { db, must, type MatchRow, type PickRow, type RunRow, type TierRecord } from './db'
+
+export async function getDay(date: string): Promise<{ picks: PickRow[]; matchesChecked: number }> {
+  const [picks, matches] = await Promise.all([
+    must(db().from('draw_picks').select('*').eq('pick_date', date).order('rank')),
+    db().from('draw_matches').select('id', { count: 'exact', head: true }).eq('match_date', date),
+  ])
+  return { picks: picks as PickRow[], matchesChecked: matches.count ?? 0 }
+}
+
+/** The most recent day before `date` that has picks. */
+export async function getLastPickDate(date: string): Promise<string | null> {
+  const rows = await must(
+    db().from('draw_picks').select('pick_date').lt('pick_date', date).order('pick_date', { ascending: false }).limit(1),
+  )
+  return rows[0]?.pick_date ?? null
+}
+
+export async function getTrackRecord(): Promise<TierRecord[]> {
+  return must(db().from('draw_track_record').select('*').order('tier'))
+}
+
+/** How often any match we looked up ended in a draw. This is what the picks have to beat. */
+export async function getAverageMatch(): Promise<{ finished: number; draws: number }> {
+  const count = async (onlyDraws: boolean) => {
+    let query = db().from('draw_matches').select('id', { count: 'exact', head: true }).eq('status', 'finished')
+    if (onlyDraws) query = query.eq('is_draw', true)
+    return (await query).count ?? 0
+  }
+  const [finished, draws] = await Promise.all([count(false), count(true)])
+  return { finished, draws }
+}
+
+export async function getLastGoodRun(): Promise<RunRow | null> {
+  const rows = await must(
+    db().from('draw_runs').select('*').eq('status', 'ok').order('id', { ascending: false }).limit(1),
+  )
+  return rows[0] ?? null
+}
+
+export async function getModelInfo(): Promise<{ trained_on: number; created_at: string } | null> {
+  const rows = await must(
+    db().from('draw_models').select('trained_on, created_at').order('version', { ascending: false }).limit(1),
+  )
+  return rows[0] ?? null
+}
+
+const HISTORY_DAYS = 14
+
+export interface HistoryDay {
+  date: string
+  picks: PickRow[]
+}
+
+/** Two weeks of picks, newest first, ending the day before `before`. */
+export async function getHistory(before = addDays(utcDate(), 1)): Promise<{ days: HistoryDay[]; older: string | null }> {
+  const picks: PickRow[] = await must(
+    db()
+      .from('draw_picks')
+      .select('*')
+      .lt('pick_date', before)
+      .gte('pick_date', addDays(before, -HISTORY_DAYS))
+      .order('pick_date', { ascending: false })
+      .order('rank'),
+  )
+  const days = new Map<string, PickRow[]>()
+  for (const p of picks) days.set(p.pick_date, [...(days.get(p.pick_date) ?? []), p])
+
+  const last = await getLastPickDate(addDays(before, -HISTORY_DAYS))
+  return {
+    days: [...days].map(([date, rows]) => ({ date, picks: rows })),
+    older: last ? addDays(last, 1) : null,
+  }
+}
+
+export async function getMatch(id: string): Promise<{ match: MatchRow; pick: PickRow | null } | null> {
+  const [matches, picks] = await Promise.all([
+    must(db().from('draw_matches').select('*').eq('id', id).limit(1)),
+    must(db().from('draw_picks').select('*').eq('match_id', id).order('pick_date', { ascending: false }).limit(1)),
+  ])
+  return matches[0] ? { match: matches[0] as MatchRow, pick: (picks[0] as PickRow) ?? null } : null
+}

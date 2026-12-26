@@ -1,21 +1,21 @@
-import { NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabase'
+// Public JSON with one day's picks: /api/predictions or /api/predictions?date=2026-12-26
 
-export async function GET() {
-  // Use supabaseAdmin to bypass RLS on the predictions table.
-  // This is a server route so the service key is safe to use here.
-  const { data, error } = await supabaseAdmin
-    .from('predictions')
-    .select(`
-      *,
-      matches(*, leagues(*))
-    `)
-    .order('rank', { ascending: true })
+import { NextResponse, type NextRequest } from 'next/server'
+import { utcDate } from '@/lib/dates'
+import { getDay } from '@/lib/queries'
 
-  if (error) {
-    console.error('[predictions] query error:', error.message)
-    return NextResponse.json({ error: error.message }, { status: 500 })
+export const dynamic = 'force-dynamic'
+
+export async function GET(req: NextRequest) {
+  const date = req.nextUrl.searchParams.get('date') ?? utcDate()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+    return NextResponse.json({ error: 'Use a date like 2026-12-26.' }, { status: 400 })
   }
-
-  return NextResponse.json(data)
+  try {
+    const { picks, matchesChecked } = await getDay(date)
+    return NextResponse.json({ date, matchesChecked, picks })
+  } catch (error) {
+    console.error('[predictions]', error)
+    return NextResponse.json({ error: 'Predictions are not available right now.' }, { status: 500 })
+  }
 }
