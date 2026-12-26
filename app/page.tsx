@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Footer from './components/Footer'
 import Header from './components/Header'
 import PickCard from './components/PickCard'
 import TrackRecord from './components/TrackRecord'
@@ -56,12 +57,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         {data ? <Picks {...data} /> : <Notice title="Picks are not available right now" text="Please try again in a few minutes." />}
         <HowItWorks />
       </main>
-      <footer
-        className="border-t mt-12 py-8 px-4 text-center text-sm"
-        style={{ borderColor: 'var(--radar-border)', color: 'var(--radar-muted)' }}
-      >
-        <p>DrawRadar · For information only, not financial advice · Please gamble responsibly</p>
-      </footer>
+      <Footer />
     </div>
   )
 }

@@ -13,6 +13,7 @@ const SETTINGS = [
   'ODDS_API_KEY',
   'BSD_API_TOKEN',
   'ODDSPAPI_KEY',
+  'KICKOFF_API_KEY',
   'CRON_SECRET',
 ] as const
 

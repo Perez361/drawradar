@@ -1,18 +1,19 @@
 // OddsPapi's part of the daily job. The free plan has only 250 requests a month, about 8 a day:
 //
 //   1 for the list of matches
-//   1 for the result of each pick
 //   1 for the prices of 5 leagues
+//   1 for the result of a pick that KickoffAPI does not have
 //
-// So this is done once for each match day, results come first, and a day only gets as many picks from
-// these leagues as there will be requests for their results.
+// So this is done once for each match day, and results come first. Without KickoffAPI every result
+// costs a request, and then a day only gets as many picks from these leagues as we can pay for.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { addDays, daysLeftInMonth, utcDate } from './dates'
+import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { allRows, must, type MatchRow, type PickRow } from './db'
 import { combineBookmakers } from './draw-model'
 import { isOddsPapiLeague, ODDSPAPI_KEYS, oddsPapiLeague } from './leagues'
 import { FINISHED, LEAGUES_PER_REQUEST, OddsPapiBlocked, UPCOMING, type OddsPapi, type OddsPapiMatch } from './oddspapi'
+import { MAX_PICKS } from './picks'
 import {
   knownMatches,
   MATCH_MS,
@@ -22,7 +23,7 @@ import {
   type Score,
   type Settled,
 } from './save-matches'
-import { isSameMatch } from './typed-matches'
+import { isSameMatch } from './team-names'
 
 const FREE_PLAN_REQUESTS = 250
 /** How far back a pick can still get its result. */
@@ -43,19 +44,24 @@ function shareOfToday({ requestsLeft, requestsSpent }: OddsPapi, now: Date): num
 }
 
 /** How many of a day's picks can come from these leagues, with 2 requests kept for the list and for prices. */
-export function affordablePicks(api: OddsPapi | null, now: Date): number {
-  return api ? Math.max(0, Math.floor(shareOfToday(api, now)) - 2) : 0
+export function affordablePicks(api: OddsPapi | null, now: Date, hasFreeScores: boolean): number {
+  if (!api) return 0
+  return hasFreeScores ? MAX_PICKS : Math.max(0, Math.floor(shareOfToday(api, now)) - 2)
 }
 
-/** Saves the results of earlier picks. The other matches go without, because each result costs a request. */
+/**
+ * Pays for the results of picks that no free source has. `notOverYet` are the ones KickoffAPI knows, so
+ * those get a day to come in for free.
+ */
 export async function saveOddsPapiResults(
   supabase: SupabaseClient,
   api: OddsPapi,
   date: string,
   now: Date,
+  notOverYet: Set<string>,
 ): Promise<Settled> {
   if (await isDone(supabase, api, date)) return { settled: 0, draws: 0 }
-  const picks: PickRow[] = await must(
+  const open: PickRow[] = await must(
     supabase
       .from('draw_picks')
       .select('*')
@@ -64,6 +70,7 @@ export async function saveOddsPapiResults(
       .lte('kickoff', new Date(now.getTime() - MATCH_MS).toISOString())
       .order('kickoff'),
   )
+  const picks = open.filter((p) => !notOverYet.has(p.match_id) || now.getTime() - Date.parse(p.kickoff) > DAY_MS)
   if (!picks.length) return { settled: 0, draws: 0 }
 
   const oldest = addDays(utcDate(now), -LOOK_BACK_DAYS)

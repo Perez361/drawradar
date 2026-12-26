@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import Footer from '../components/Footer'
 import Header from '../components/Header'
 import TrackRecord, { TIER_NAMES } from '../components/TrackRecord'
 import { isDate, longDate } from '@/lib/dates'
@@ -41,6 +42,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         </p>
         {data ? <Record {...data} /> : <p>The track record is not available right now. Please try again in a few minutes.</p>}
       </main>
+      <Footer />
     </div>
   )
 }

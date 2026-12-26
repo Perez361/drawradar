@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { clock, longDate } from '@/lib/dates'
 import { leagueOf } from '@/lib/leagues'
 import { getMatch } from '@/lib/queries'
+import Footer from '@/app/components/Footer'
 
 export const dynamic = 'force-dynamic'
 
@@ -85,6 +86,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           Even our best picks miss about two times out of three. Always gamble responsibly.
         </p>
       </main>
+      <Footer />
     </div>
   )
 }

@@ -3,7 +3,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { HOUR_MS, utcDate } from './dates'
-import { must, type MatchRow, type PickRow } from './db'
+import { allRows, must, type MatchRow, type PickRow } from './db'
 import type { MarketPrice } from './draw-model'
 
 /** Kick-off to final result, with some room for delays. */
@@ -62,20 +62,20 @@ export type OurMatch = Pick<MatchRow, 'id' | 'league' | 'kickoff' | 'home_team' 
 
 /**
  * Saves the final scores of these leagues' picks, and of their other matches for the model to learn
- * from. A pick without a score is given up after a while, but only if the source would have known it.
+ * from. Null means all leagues. A pick without a score is given up after a while, but only if the source
+ * would have known it.
  */
 export async function saveScores(
   supabase: SupabaseClient,
-  leagues: string[],
+  leagues: string[] | null,
   scoreOf: (match: OurMatch) => Score | null,
   now: Date,
   wouldKnow: (match: OurMatch) => boolean = () => true,
 ): Promise<Settled> {
   const over = new Date(now.getTime() - MATCH_MS).toISOString()
 
-  const picks: PickRow[] = await must(
-    supabase.from('draw_picks').select('*').in('league', leagues).is('outcome', null).lte('kickoff', over),
-  )
+  const openPicks = supabase.from('draw_picks').select('*').is('outcome', null).lte('kickoff', over)
+  const picks: PickRow[] = await must(leagues ? openPicks.in('league', leagues) : openPicks)
   let settled = 0
   let draws = 0
   for (const pick of picks) {
@@ -100,9 +100,10 @@ export async function saveScores(
     if (isDraw) draws++
   }
 
-  const matches: MatchRow[] = await must(
-    supabase.from('draw_matches').select('*').in('league', leagues).eq('status', 'scheduled').lte('kickoff', over),
-  )
+  const matches = await allRows<MatchRow>((from, to) => {
+    const open = supabase.from('draw_matches').select('*').eq('status', 'scheduled').lte('kickoff', over)
+    return (leagues ? open.in('league', leagues) : open).order('id').range(from, to)
+  })
   const finished = matches.flatMap((m) => {
     const score = scoreOf(m)
     if (!score) return []

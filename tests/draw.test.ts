@@ -4,11 +4,13 @@ import { test } from 'node:test'
 import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
 import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
-import { findMatch, haveSameTeams, isSameMatch, parseMatches } from '../lib/typed-matches.ts'
+import { findMatch, findSameMatch, haveSameTeams, isSameMatch } from '../lib/team-names.ts'
+import { parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
 const now = new Date('2026-12-26T12:00:00Z')
@@ -160,7 +162,7 @@ test('typed odds give the same chance as the picks, and odds that cannot be righ
 })
 
 test('a typed match finds the real one and never another one', () => {
-  const real = (home_team: string, away_team: string, event_date = '2026-12-26T15:00:00+00:00') => ({ home_team, away_team, event_date })
+  const real = (home_team: string, away_team: string, kickoff = '2026-12-26T15:00:00+00:00') => ({ home_team, away_team, kickoff })
   const day = [
     real('Manchester United', 'West Bromwich Albion'),
     real('US Ben Guerdane', 'Espérance Sportive De Tunis'),
@@ -177,6 +179,48 @@ test('a typed match finds the real one and never another one', () => {
   assert.equal(find('Al Ahli Tripoli vs Al Ittihad'), null, 'another club with almost the same name')
   assert.equal(find('Man Utd vs West Brom', '2026-12-28'), null, 'another day')
   assert.equal(find('Man Utd vs West Brom', '2026-12-26', [...day, day[0]]), null, 'not certain which one')
+})
+
+test('typed matches are found although the other source writes the names differently', () => {
+  const real = (home_team: string, away_team: string) => ({ home_team, away_team, kickoff: '2026-12-26T15:00:00Z' })
+  const day = [
+    real('US Bougouba', 'Binga'),
+    real('USM Oujda', 'Chabab Atl. Khenifra'),
+    real('Wally Daan', 'Teungueth'),
+    real('Manchester United U21', 'Chelsea U21'),
+    real('Wydad AC', 'Hassania Agadir'),
+  ]
+  const find = (name: string) => findMatch({ name, match_date: '2026-12-26' }, day)?.home_team ?? null
+  assert.equal(find('Union Sportive Bougouba vs Binga FC'), 'US Bougouba')
+  assert.equal(find('US Musulmane Oujda vs Chabab Atlas Khenifra'), 'USM Oujda')
+  assert.equal(find('Walidaan Dkr vs Teungueth FC'), 'Wally Daan')
+  assert.equal(find('Manchester United vs Chelsea'), null, 'the first teams, not the youth teams')
+  assert.equal(find('Wydad Fes vs Hassania Agadir'), null, 'Wydad is the name of several clubs')
+})
+
+test('the same match is found in another source by its country, time and teams', () => {
+  const at = (time: string, country: string, home_team: string, away_team: string) => ({
+    kickoff: `2026-12-27T${time}:00Z`, country, home_team, away_team,
+  })
+  const theirs = [
+    at('12:00', 'Ethiopia', 'Negelle Arsi', 'Fasil Ketema'),
+    at('15:00', 'Ethiopia', 'Sidama Bunna', 'Kedus Giorgis'),
+    at('16:00', 'World', 'Al-Nassr', 'Al-Wasl FC'),
+    at('18:00', 'Morocco', 'Wydad AC', 'Hassania Agadir'),
+    at('18:00', 'Spain', 'Celta de Vigo II', 'Cordoba'),
+    at('20:00', 'Nigeria', 'Kaduna United', 'Nembe United'),
+  ]
+  const find = (time: string, country: string, home: string, away: string) =>
+    findSameMatch(at(time, country, home, away), theirs)?.home_team ?? null
+  assert.equal(find('12:00', 'Ethiopia', 'Negelle Arsi', 'Fasil Kenema SC'), 'Negelle Arsi')
+  assert.equal(find('15:00', 'Ethiopia', 'Sidama Bunna SC', 'Saint George SC'), 'Sidama Bunna')
+  assert.equal(find('16:00', 'International', 'Al Nassr Club', 'Al Wasl FC'), 'Al-Nassr')
+  assert.equal(find('18:00', 'Morocco', 'Wydad Casablanca', "Hassania d'Agadir"), 'Wydad AC')
+
+  assert.equal(find('12:00', 'Egypt', 'Negelle Arsi', 'Fasil Kenema SC'), null, 'another country')
+  assert.equal(find('18:00', 'Morocco', 'Wydad Fes', 'Ittihad Khemisset'), null, 'another club')
+  assert.equal(find('18:00', 'Spain', 'Celta de Vigo', 'Cordoba'), null, 'the first team, not the B team')
+  assert.equal(find('20:00', 'Nigeria', 'Katsina United', 'Nasarawa United'), null, '"United" alone says nothing')
 })
 
 test('a SportyBet booking is read from the text of its picture', () => {
@@ -306,4 +350,22 @@ test('OddsPapi scores count after 90 minutes, not after extra time', () => {
   assert.deepEqual(readScore({ scores: { periods: { result: goals(0, 0) } } }), { home: 0, away: 0 })
   assert.equal(readScore({ scores: { periods: { p1: goals(0, 1) } } }), null)
   assert.equal(readScore({ scores: {} }), null)
+})
+
+test('KickoffAPI scores count after 90 minutes, and only when the match is over', () => {
+  const row = (short: string, home: number | null, away: number | null): KickoffRow => ({
+    fixture: { date: '2026-12-26T16:00:00+00:00', status: { short } },
+    league: { country: 'Mali' },
+    teams: { home: { name: 'Derby Academie' }, away: { name: 'Onze Créateurs' } },
+    score: { fulltime: { home, away } },
+  })
+  const score = (...args: Parameters<typeof row>) => readRow(row(...args))[0].score
+  assert.deepEqual(readRow(row('FT', 3, 1)), [
+    { kickoff: '2026-12-26T16:00:00+00:00', country: 'Mali', home_team: 'Derby Academie', away_team: 'Onze Créateurs', score: { home: 3, away: 1 } },
+  ])
+  assert.deepEqual(score('AET', 1, 1), { home: 1, away: 1 })
+  assert.deepEqual(score('PEN', 0, 0), { home: 0, away: 0 })
+  for (const status of ['NS', '2H', 'HT', 'PST', 'CANC', 'ABD', 'AWD']) assert.equal(score(status, 3, 0), null, status)
+  assert.equal(score('FT', null, null), null)
+  assert.deepEqual(readRow({ ...row('FT', 1, 0), teams: { home: { name: '' }, away: { name: 'X' } } }), [])
 })

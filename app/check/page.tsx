@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Footer from '../components/Footer'
 import Header from '../components/Header'
 import MatchChecker from './MatchChecker'
 import MyMatches from './MyMatches'
@@ -45,6 +46,7 @@ export default async function CheckPage() {
           Matches you check here do not count in the track record of our own picks.
         </p>
       </main>
+      <Footer />
     </div>
   )
 }

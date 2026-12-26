@@ -20,7 +20,7 @@ import {
   type Score,
   type Settled,
 } from './save-matches'
-import { isSameMatch } from './typed-matches'
+import { isSameMatch } from './team-names'
 
 const LEAGUE_BY_ID = new Map(
   Object.entries(LEAGUES).flatMap(([key, league]) => (league.bsdId === undefined ? [] : [[league.bsdId, key] as const])),

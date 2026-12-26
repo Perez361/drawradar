@@ -3,14 +3,16 @@
 // They have their own table and their own record. The model does not learn from them, because
 // one bookmaker's odds and a score typed by hand are less reliable than what the job collects.
 
-import type { BsdApi, BsdMatch } from './bsd-api'
+import type { BsdApi } from './bsd-api'
 import { addDays, utcDate } from './dates'
 import { allRows, db, must, type MatchRow, type MyMatchRow } from './db'
 import { chanceFromOdds } from './draw-model'
+import type { KickoffApi } from './kickoff-api'
 import { ODDSPAPI_KEYS } from './leagues'
 import { getCurrentModel } from './queries'
 import type { Score } from './save-matches'
-import { findMatch, type TypedMatch } from './typed-matches'
+import { findMatch, type Teams } from './team-names'
+import type { TypedMatch } from './typed-matches'
 
 /** Scores are looked for this long. After that they can still be typed in. */
 const LOOK_BACK_DAYS = 7
@@ -57,14 +59,18 @@ export async function removeMyMatch(id: number): Promise<void> {
   await must(db().from('draw_my_matches').delete().eq('id', id).select('id'))
 }
 
-type RealMatch = Pick<BsdMatch, 'home_team' | 'away_team' | 'event_date' | 'status' | 'home_score' | 'away_score'>
+/** A match from one of the sources. The score is null while it is not over. */
+interface Played extends Teams {
+  kickoff: string
+  score: Score | null
+}
+const scoreFrom = (home: number | null, away: number | null) => (home === null || away === null ? null : { home, away })
 
 /**
- * Fills in the scores of saved matches, and returns how many. Bzzoiro knows its own leagues and those
- * of The Odds API. From OddsPapi's leagues we only have the results of our own picks, because each one
- * costs a request. The owner types in the rest.
+ * Fills in the scores of saved matches, and returns how many. Bzzoiro and KickoffAPI know most leagues
+ * in the world. Where they do not, a score we paid OddsPapi for can help. The owner types in the rest.
  */
-export async function fillInMyScores(bsd: BsdApi | null, now: Date): Promise<number> {
+export async function fillInMyScores(bsd: BsdApi | null, kickoff: KickoffApi | null, now: Date): Promise<number> {
   const today = utcDate(now)
   const waiting: MyMatchRow[] = await must(
     db()
@@ -77,30 +83,41 @@ export async function fillInMyScores(bsd: BsdApi | null, now: Date): Promise<num
   )
   if (!waiting.length) return 0
 
-  const fromBsd: RealMatch[] = bsd ? await bsd.matches(addDays(waiting[0].match_date, -1), today) : []
-  const fromOddsPapi = new Map<string, RealMatch[]>()
+  const dates = [...new Set(waiting.map((m) => m.match_date))]
+  const sources: Played[][] = [
+    bsd ? await bsdMatches(bsd, addDays(dates[0], -1), today) : [],
+    kickoff ? await kickoff.matches(dates) : [],
+    await oddsPapiMatches(dates[0], today),
+  ]
   let filledIn = 0
   for (const m of waiting) {
-    const day = m.match_date
-    if (!fromOddsPapi.has(day)) fromOddsPapi.set(day, await oddsPapiMatchesAround(day))
-    const real = findMatch(m, fromBsd) ?? findMatch(m, fromOddsPapi.get(day)!)
-    if (real?.status !== 'finished' || real.home_score === null || real.away_score === null) continue
-    await saveMyScore(m.id, { home: real.home_score, away: real.away_score })
+    const score = sources.map((matches) => findMatch(m, matches)?.score).find(Boolean)
+    if (!score) continue
+    await saveMyScore(m.id, score)
     filledIn++
   }
   return filledIn
 }
 
-async function oddsPapiMatchesAround(date: string): Promise<RealMatch[]> {
-  const rows = await allRows<MatchRow>((from, to) =>
+async function bsdMatches(bsd: BsdApi, from: string, to: string): Promise<Played[]> {
+  return (await bsd.matches(from, to)).map((m) => ({
+    home_team: m.home_team,
+    away_team: m.away_team,
+    kickoff: m.event_date,
+    score: m.status === 'finished' ? scoreFrom(m.home_score, m.away_score) : null,
+  }))
+}
+
+async function oddsPapiMatches(from: string, to: string): Promise<Played[]> {
+  const rows = await allRows<MatchRow>((a, b) =>
     db()
       .from('draw_matches')
       .select('*')
       .like('league', ODDSPAPI_KEYS)
-      .gte('match_date', addDays(date, -1))
-      .lte('match_date', addDays(date, 1))
+      .gte('match_date', from)
+      .lte('match_date', to)
       .order('id')
-      .range(from, to),
+      .range(a, b),
   )
-  return rows.map((m) => ({ ...m, event_date: m.kickoff, home_score: m.home_goals, away_score: m.away_goals }))
+  return rows.map((m) => ({ ...m, score: scoreFrom(m.home_goals, m.away_goals) }))
 }
