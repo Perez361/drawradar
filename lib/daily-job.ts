@@ -14,6 +14,7 @@ import { BsdApi } from './bsd-api'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { allRows, db, must, type MatchRow, type PickRow } from './db'
 import { learn, predictDraw, type DrawModel } from './draw-model'
+import { isCompleteKey } from './keys'
 import { KickoffApi } from './kickoff-api'
 import { isOddsPapiLeague, STARTING_MODEL } from './leagues'
 import { fillInMyScores } from './my-matches'
@@ -83,6 +84,16 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
 
     const problems = new Map<object, string>()
     if (!oddsApi) problems.set({}, 'ODDS_API_KEY is not set.')
+    for (const [source, name] of [
+      [oddsApi, 'ODDS_API_KEY'],
+      [bsd, 'BSD_API_TOKEN'],
+      [oddsPapi, 'ODDSPAPI_KEY'],
+      [kickoff, 'KICKOFF_API_KEY'],
+    ] as const) {
+      if (source && !isCompleteKey(process.env[name]!)) {
+        problems.set(source, `${name} in Vercel is not the complete key. Copy the full key again.`)
+      }
+    }
     /** Runs one step of one source. If the source fails, it is reported and left out of this run. */
     const attempt = async <T>(source: object, fallback: T, step: () => Promise<T>): Promise<T> => {
       if (problems.has(source)) return fallback

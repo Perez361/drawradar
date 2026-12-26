@@ -75,6 +75,9 @@ shown to visitors, do not count in the track record, and the model does not lear
 | `KICKOFF_API_KEY` | Optional. Free from [kickoffapi.com](https://kickoffapi.com) (100 requests a day, about 5 are needed). Without it, the scores of OddsPapi's leagues cost a request each |
 | `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 
+Copy every key in full. Many websites show it with dots, like `abc••••`, and a copy of that does not work.
+The admin page says so.
+
 ## Good to know
 
 - **Credits:** the free 500 credits a month are enough. The job spreads them over the month, and

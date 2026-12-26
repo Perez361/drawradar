@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { isCompleteKey } from '../lib/keys.ts'
 import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
 import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
@@ -368,4 +369,9 @@ test('KickoffAPI scores count after 90 minutes, and only when the match is over'
   for (const status of ['NS', '2H', 'HT', 'PST', 'CANC', 'ABD', 'AWD']) assert.equal(score(status, 3, 0), null, status)
   assert.equal(score('FT', null, null), null)
   assert.deepEqual(readRow({ ...row('FT', 1, 0), teams: { home: { name: '' }, away: { name: 'X' } } }), [])
+})
+
+test('a key that was copied with its dots is not complete', () => {
+  for (const key of ['abc_Def-123', ' abc123\n', 'eyJ0.a-b_c+/=']) assert.ok(isCompleteKey(key), key)
+  for (const key of ['ft_default_5b6••••••', 'abc…xyz', 'abc\n123', '']) assert.ok(!isCompleteKey(key), key)
 })

@@ -12,8 +12,15 @@ interface Run {
   credits_left: number | null
 }
 
+interface Setting {
+  name: string
+  set: boolean
+  /** False for a key that was copied with its dots. */
+  complete: boolean
+}
+
 interface Status {
-  settings: Array<{ name: string; set: boolean }>
+  settings: Setting[]
   database: { ok: boolean; message: string }
   runs: Run[]
   model: { version: number; created_at: string; trained_on: number } | null
@@ -26,6 +33,7 @@ const GREEN = '#00ff87'
 const RED = '#f87171'
 const AMBER = '#f59e0b'
 const LABELS = { Worked: GREEN, 'Worked, with a problem': AMBER, Failed: RED, 'Not finished': AMBER }
+/** What the site misses without this key. */
 const WITHOUT: Record<string, string> = {
   BSD_API_TOKEN: 'Morocco, Tunisia and other extra leagues are left out. ',
   ODDSPAPI_KEY: 'Ghana, Algeria and hundreds of other leagues are left out. ',
@@ -33,6 +41,14 @@ const WITHOUT: Record<string, string> = {
 }
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }
+
+function textOf({ name, set, complete }: Setting): string {
+  if (set && complete) return name
+  const where = 'in Vercel → Settings → Environment Variables, then redeploy.'
+  return set
+    ? `${name} is not the complete key. ${WITHOUT[name] ?? ''}Copy the full key again and save it ${where}`
+    : `${name} is missing. ${WITHOUT[name] ?? ''}Add it ${where}`
+}
 
 function labelOf(run: Run): keyof typeof LABELS {
   if (run.status === 'running') return 'Not finished'
@@ -121,7 +137,7 @@ export default function AdminPage() {
               <h2 className="font-semibold mb-3">Setup</h2>
               <ul className="flex flex-col gap-1.5 text-sm">
                 {status.settings.map((s) => (
-                  <Check key={s.name} ok={s.set} text={s.set ? s.name : `${s.name} is missing. ${WITHOUT[s.name] ?? ''}Add it in Vercel → Settings → Environment Variables, then redeploy.`} />
+                  <Check key={s.name} ok={s.set && s.complete} text={textOf(s)} />
                 ))}
                 <Check ok={status.database.ok} text={status.database.ok ? 'Database connected' : status.database.message} />
               </ul>

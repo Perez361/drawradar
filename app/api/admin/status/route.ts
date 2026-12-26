@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { refuse } from '@/lib/auth'
 import { addDays, utcDate } from '@/lib/dates'
 import { db, must, type RunRow } from '@/lib/db'
+import { isCompleteKey } from '@/lib/keys'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +22,10 @@ export async function GET(req: NextRequest) {
   const refused = refuse(req)
   if (refused) return NextResponse.json({ message: refused.message }, { status: refused.status })
 
-  const settings = SETTINGS.map((name) => ({ name, set: Boolean(process.env[name]) }))
+  const settings = SETTINGS.map((name) => {
+    const value = process.env[name] ?? ''
+    return { name, set: Boolean(value), complete: isCompleteKey(value) }
+  })
   try {
     const today = utcDate()
     const [runs, models, picks] = await Promise.all([

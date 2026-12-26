@@ -59,22 +59,21 @@ export class KickoffApi {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt > 0) await new Promise((done) => setTimeout(done, RETRY_WAIT_MS))
       let res: Response
-      let body: { response?: KickoffRow[]; code?: string } | null
       try {
         res = await fetch(`${BASE_URL}/fixtures?${new URLSearchParams(params)}`, {
           headers: { 'x-api-key': this.key },
           cache: 'no-store',
           signal: AbortSignal.timeout(30_000),
         })
-        body = await res.json()
       } catch {
         problem = 'no answer'
         continue
       }
+      const body = (await res.json().catch(() => null)) as { response?: KickoffRow[]; code?: string } | null
       if (res.ok && body?.response) return body.response
       if (res.status === 401) throw new Error('KickoffAPI did not accept the key in KICKOFF_API_KEY.')
-      problem = `error ${res.status}${body?.code ? ` ${body.code}` : ''}`
-      if (res.status < 500) break
+      problem = res.ok ? 'an answer that breaks off' : `error ${res.status}${body?.code ? ` ${body.code}` : ''}`
+      if (!res.ok && res.status < 500) break
     }
     throw new Error(`The KickoffAPI request failed: ${problem}`)
   }
