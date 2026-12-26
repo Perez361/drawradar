@@ -12,6 +12,11 @@ export function addDays(date: string, days: number): string {
   return utcDate(new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS))
 }
 
+/** True for a real date written as 2026-12-26. */
+export function isDate(text: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text))
+}
+
 export function startOf(date: string): Date {
   return new Date(`${date}T00:00:00Z`)
 }

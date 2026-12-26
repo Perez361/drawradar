@@ -1,9 +1,10 @@
 // What the pages read from the database.
 
 import { addDays, utcDate } from './dates'
-import { db, must, type MatchRow, type PickRow, type RunRow, type TierRecord } from './db'
+import { db, must, type MatchRow, type MyMatchRow, type PickRow, type RunRow, type TierRecord } from './db'
 import type { DrawModel } from './draw-model'
 import { STARTING_MODEL } from './leagues'
+import { MIN_DRAW_CHANCE } from './picks'
 
 export async function getDay(date: string): Promise<{ picks: PickRow[]; matchesChecked: number }> {
   const [picks, matches] = await Promise.all([
@@ -89,4 +90,33 @@ export async function getMatch(id: string): Promise<{ match: MatchRow; pick: Pic
     must(db().from('draw_picks').select('*').eq('match_id', id).order('pick_date', { ascending: false }).limit(1)),
   ])
   return matches[0] ? { match: matches[0] as MatchRow, pick: (picks[0] as PickRow) ?? null } : null
+}
+
+/** The matches the owner saved on /check, newest day first. Supabase returns at most 1,000. */
+export async function getMyMatches(): Promise<MyMatchRow[]> {
+  return must(
+    db().from('draw_my_matches').select('*').order('match_date', { ascending: false }).order('draw_chance', { ascending: false }),
+  )
+}
+
+export interface HitRate {
+  settled: number
+  draws: number
+}
+
+/** How many saved matches ended in a draw: all of them, and only those rated above an average match. */
+export async function getMyRecord(): Promise<{ all: HitRate; strong: HitRate }> {
+  const count = async (minChance: number, isDraw?: boolean) => {
+    const query = db().from('draw_my_matches').select('id', { count: 'exact', head: true }).gte('draw_chance', minChance)
+    const { count: found, error } = await (isDraw ? query.is('is_draw', true) : query.not('is_draw', 'is', null))
+    if (error) throw new Error(`Database error: ${error.message}`)
+    return found ?? 0
+  }
+  const [settled, draws, strongSettled, strongDraws] = await Promise.all([
+    count(0),
+    count(0, true),
+    count(MIN_DRAW_CHANCE),
+    count(MIN_DRAW_CHANCE, true),
+  ])
+  return { all: { settled, draws }, strong: { settled: strongSettled, draws: strongDraws } }
 }

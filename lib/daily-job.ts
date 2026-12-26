@@ -1,7 +1,7 @@
 // The daily job. Vercel runs it twice a day (see vercel.json) and the admin page can run it
 // by hand.
 //
-//   1. Save the results of earlier picks.
+//   1. Save the results of earlier picks, and of matches the owner saved on /check.
 //   2. Learn from every finished match.
 //   3. Look up bookmaker prices for the next match day.
 //   4. Save the matches most likely to end in a draw.
@@ -15,6 +15,7 @@ import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { db, must, type MatchRow, type PickRow } from './db'
 import { learn, predictDraw, type DrawModel } from './draw-model'
 import { STARTING_MODEL } from './leagues'
+import { fillInMyScores } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { choosePicks } from './picks'
 import type { MarketUpdate, Settled } from './save-matches'
@@ -103,6 +104,10 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     if (settled) notes.push(`Results saved: ${a.draws + b.draws} of ${count(settled, 'pick')} ended in a draw.`)
     await forgetOldMatches(supabase, now)
 
+    // This counts as a step of its own, so if it fails the picks still go ahead.
+    const filledIn = bsd && !problems.has(bsd) ? await attempt({}, 0, () => fillInMyScores(bsd, now)) : 0
+    if (filledIn) notes.push(`Filled in the score of ${count(filledIn, 'saved match', 'saved matches')}.`)
+
     const { model, version, trainedOn, isNew } = await learnFromResults(supabase)
     if (isNew) notes.push(`Learned from ${count(trainedOn, 'finished match', 'finished matches')}.`)
 
@@ -127,7 +132,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     const cancelled = new Set(markets.flatMap((m) => [...m.cancelled]))
     const picks = await savePicks(supabase, date, model, version, now, cancelled)
     notes.push(`${count(picks.total, 'pick')} for ${date}, chosen from ${count(picks.checked, 'match', 'matches')}.`)
-    for (const problem of problems.values()) notes.push(`Problem: ${problem}`)
+    for (const problem of new Set(problems.values())) notes.push(`Problem: ${problem}`)
 
     const someSourceWorked = [oddsApi, bsd].some((source) => source && !problems.has(source))
     return await finish({ ok: someSourceWorked, message: notes.join(' '), date, picks: picks.total })

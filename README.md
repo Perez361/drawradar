@@ -23,7 +23,7 @@ If a change to the model claims 50% or more, check it for a mistake before belie
 `/api/trigger-predictions` runs twice a day, at about 23:00 UTC (for tomorrow) and 05:00 UTC (for
 today). Each run:
 
-1. saves the results of earlier picks
+1. saves the results of earlier picks, and of matches saved on `/check`
 2. re-learns the model from every finished match
 3. looks up bookmaker prices for the next match day
 4. saves the 10 most likely draws
@@ -36,10 +36,18 @@ today). Each run:
 | `lib/leagues.ts` | The leagues we follow. Add one here |
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
+| `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and finding their scores |
 | `supabase/setup.sql` | The database tables |
 
-Leagues without a data source can still be checked by hand: `/check` takes the three odds from any
-bookmaker and gives the draw chance from the same model.
+## Checking matches by hand
+
+Leagues without a data source can still be checked: `/check` takes the three odds from any bookmaker
+and gives the draw chance from the same model.
+
+The site owner can also sign in there, with the `CRON_SECRET`, to save matches and see how many of
+them end in a draw. The daily job fills in the scores of leagues Bzzoiro has, and the owner types in
+the others. It only fills in a score when it is certain which match it is. Saved matches are not
+shown to visitors, do not count in the track record, and the model does not learn from them.
 
 ## Setup
 
@@ -54,7 +62,7 @@ bookmaker and gives the draw chance from the same model.
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
 | `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, the extra leagues and cups are left out |
-| `CRON_SECRET` | Any long random text you choose. It is also the admin password |
+| `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 
 ## Good to know
 

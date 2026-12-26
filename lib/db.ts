@@ -49,6 +49,20 @@ export interface RunRow {
   credits_left: number | null
 }
 
+/** A match the owner typed in on /check and saved. */
+export interface MyMatchRow {
+  id: number
+  match_date: string
+  name: string
+  home_odds: number
+  draw_odds: number
+  away_odds: number
+  draw_chance: number
+  home_goals: number | null
+  away_goals: number | null
+  is_draw: boolean | null
+}
+
 export interface TierRecord {
   tier: number
   settled: number

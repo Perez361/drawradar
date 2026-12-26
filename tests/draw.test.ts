@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readPrice } from '../lib/bsd-api.ts'
-import { combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
-import { parseMatches } from '../lib/parse-odds.ts'
 import { choosePicks, type Candidate } from '../lib/picks.ts'
+import { findMatch, parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
 const now = new Date('2026-12-26T12:00:00Z')
@@ -98,10 +98,39 @@ test('typed matches are read in the ways people write them', () => {
     'Kotoko vs Hearts 1: 2.30 X: 2.80 2: 3.40',
     'Kotoko vs Hearts\t2.30\t2.80\t3.40',
   ]) {
-    assert.deepEqual(parseMatches(line), [{ name: 'Kotoko vs Hearts', odds }], line)
+    assert.deepEqual(parseMatches(line), [{ line, name: 'Kotoko vs Hearts', odds }], line)
   }
-  assert.deepEqual(parseMatches('Club 1900 vs B 2.5 3 2.9')[0], { name: 'Club 1900 vs B', odds: { home: 2.5, draw: 3, away: 2.9 } })
+  const numbered = parseMatches('Club 1900 vs B 2.5 3 2.9')[0]
+  assert.equal(numbered.name, 'Club 1900 vs B')
+  assert.deepEqual(numbered.odds, { home: 2.5, draw: 3, away: 2.9 })
+  assert.equal(parseMatches('  2.30 2.80 3.40')[0].name, '')
   assert.equal(parseMatches('Kotoko vs Hearts')[0].odds, null)
   assert.equal(parseMatches('Kotoko vs Hearts 2.30')[0].odds, null)
   assert.equal(parseMatches('a 2 3 4\n\n  \nb 2 3 4').length, 2)
+})
+
+test('typed odds give the same chance as the picks, and odds that cannot be right give none', () => {
+  const odds = { home: 2.6, draw: 2.7, away: 3.1 }
+  assert.equal(chanceFromOdds(start, odds), predictDraw(start, combineBookmakers([odds])!.fairDraw, 'unknown league'))
+  assert.equal(chanceFromOdds(start, { home: 2.1, draw: 21, away: 3.5 }), null)
+})
+
+test('a typed match finds the real one and never another one', () => {
+  const real = (home_team: string, away_team: string, event_date = '2026-12-26T15:00:00+00:00') => ({ home_team, away_team, event_date })
+  const day = [
+    real('Manchester United', 'West Bromwich Albion'),
+    real('US Ben Guerdane', 'Espérance Sportive De Tunis'),
+    real('Al-Ahli', 'Al-Ittihad'),
+    real('Bodø/Glimt', 'Rosenborg BK', '2026-12-27T00:30:00+00:00'),
+  ]
+  const find = (name: string, match_date = '2026-12-26', list = day) => findMatch({ name, match_date }, list)?.home_team ?? null
+  assert.equal(find('Man Utd vs West Brom'), 'Manchester United')
+  assert.equal(find('15:00 US Ben Guerdane - ES Tunis'), 'US Ben Guerdane')
+  assert.equal(find('Bodo Glimt v Rosenborg'), 'Bodø/Glimt', 'the next day in UTC')
+
+  assert.equal(find('Man Utd vs Chelsea'), null)
+  assert.equal(find('West Brom vs Man Utd'), null, 'home and away the other way round')
+  assert.equal(find('Al Ahli Tripoli vs Al Ittihad'), null, 'another club with almost the same name')
+  assert.equal(find('Man Utd vs West Brom', '2026-12-28'), null, 'another day')
+  assert.equal(find('Man Utd vs West Brom', '2026-12-26', [...day, day[0]]), null, 'not certain which one')
 })

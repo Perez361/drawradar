@@ -115,6 +115,12 @@ export function predictDraw(model: DrawModel, fairDraw: number, league: string):
   return clamp(sigmoid(score(model, fairDraw, league)), 0.01, 0.95)
 }
 
+/** The chance from one bookmaker's odds when the league is not known, or null if the odds do not fit together. */
+export function chanceFromOdds(model: Pick<DrawModel, 'intercept' | 'slope'>, odds: BookPrice): number | null {
+  const market = combineBookmakers([odds])
+  return market && predictDraw({ ...model, leagues: {} }, market.fairDraw, '')
+}
+
 // ─── Learn ────────────────────────────────────────────────────────────────────
 
 /**

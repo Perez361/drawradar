@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import Header from '../components/Header'
 import TrackRecord, { TIER_NAMES } from '../components/TrackRecord'
-import { longDate } from '@/lib/dates'
+import { isDate, longDate } from '@/lib/dates'
 import type { PickRow } from '@/lib/db'
 import { leagueOf } from '@/lib/leagues'
 import { TIERS } from '@/lib/picks'
@@ -12,12 +12,11 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Track record — DrawRadar' }
 
 async function load(before?: string) {
-  const valid = before && /^\d{4}-\d{2}-\d{2}$/.test(before) && !Number.isNaN(Date.parse(before))
   const [record, average, model, history] = await Promise.all([
     getTrackRecord(),
     getAverageMatch(),
     getModelInfo(),
-    getHistory(valid ? before : undefined),
+    getHistory(before && isDate(before) ? before : undefined),
   ])
   return { record, average, model, history }
 }

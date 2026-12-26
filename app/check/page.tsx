@@ -1,6 +1,9 @@
 import type { Metadata } from 'next'
 import Header from '../components/Header'
 import MatchChecker from './MatchChecker'
+import MyMatches from './MyMatches'
+import SignIn from './SignIn'
+import { isOwner } from '@/lib/auth'
 import { utcDate } from '@/lib/dates'
 import { getCurrentModel, getDay } from '@/lib/queries'
 import { STARTING_MODEL } from '@/lib/leagues'
@@ -20,7 +23,7 @@ async function load() {
 }
 
 export default async function CheckPage() {
-  const { model, todaysChances } = await load()
+  const [{ model, todaysChances }, owner] = await Promise.all([load(), isOwner()])
   return (
     <div className="min-h-screen" style={{ background: 'var(--radar-bg)' }}>
       <Header />
@@ -30,7 +33,17 @@ export default async function CheckPage() {
           For matches we do not cover. Type the odds your bookmaker shows, and we work out the draw chance the same
           way as for our own picks. It works for any league in the world.
         </p>
-        <MatchChecker intercept={model.intercept} slope={model.slope} todaysChances={todaysChances} />
+        <MatchChecker
+          intercept={model.intercept}
+          slope={model.slope}
+          todaysChances={todaysChances}
+          saveDate={owner ? utcDate() : null}
+        />
+        {owner ? <MyMatches /> : <SignIn />}
+        <p className="text-sm" style={{ color: 'var(--radar-muted)' }}>
+          An average match is a draw about 26% of the time, and even strong picks miss about two times out of three.
+          Matches you check here do not count in the track record of our own picks.
+        </p>
       </main>
     </div>
   )
