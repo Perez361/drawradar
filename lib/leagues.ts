@@ -13,8 +13,8 @@
 // https://the-odds-api.com/sports-odds-data/sports-apis.html and the ids at
 // https://sports.bzzoiro.com/leagues/.
 //
-// Cups are left out on purpose. Their final score can include extra time, but a draw only
-// counts after 90 minutes.
+// Cups may only come from Bzzoiro, because it gives the score after 90 minutes, which is when a
+// draw counts. The Odds API's final score can include extra time.
 
 import type { DrawModel } from './draw-model'
 
@@ -96,6 +96,9 @@ export const LEAGUES: Record<string, League> = {
   bulgaria_parva_liga: { name: 'Parva Liga', country: 'Bulgaria', flag: '🇧🇬', bsdId: 22 },
   czech_first_league: { name: 'First League', country: 'Czechia', flag: '🇨🇿', bsdId: 99 },
   slovakia_nike_liga: { name: 'Niké liga', country: 'Slovakia', flag: '🇸🇰', bsdId: 109 },
+  // Cups, also from Bzzoiro
+  caf_champions_league: { name: 'CAF Champions League', country: 'Africa', flag: '🌍', bsdId: 29 },
+  africa_cup_of_nations: { name: 'Africa Cup of Nations', country: 'Africa', flag: '🌍', bsdId: 30 },
 }
 
 /** What the model knows before it has seen any of our own results: 211,100 matches, 2005-2026. */

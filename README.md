@@ -35,7 +35,7 @@ today). Each run:
 | `lib/picks.ts` | Chooses and ranks the picks |
 | `lib/leagues.ts` | The leagues we follow. Add one here |
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
-| `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola |
+| `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `supabase/setup.sql` | The database tables |
 
 ## Setup
@@ -50,7 +50,7 @@ today). Each run:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
-| `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, the 25 extra leagues are left out |
+| `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, the extra leagues and cups are left out |
 | `CRON_SECRET` | Any long random text you choose. It is also the admin password |
 
 ## Good to know
