@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
-import { readRow as readGoalRow, type GoalRow } from '../lib/goal-api.ts'
+import { readRow as readGoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
 import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
 import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
@@ -191,6 +191,7 @@ test('typed matches are found although the other source writes the names differe
     real('Wally Daan', 'Teungueth'),
     real('Manchester United U21', 'Chelsea U21'),
     real('Wydad AC', 'Hassania Agadir'),
+    real('CSKA 1948 Sofia', 'Lok. Sofia'),
   ]
   const find = (name: string) => findMatch({ name, match_date: '2026-12-26' }, day)?.home_team ?? null
   assert.equal(find('Union Sportive Bougouba vs Binga FC'), 'US Bougouba')
@@ -198,6 +199,7 @@ test('typed matches are found although the other source writes the names differe
   assert.equal(find('Walidaan Dkr vs Teungueth FC'), 'Wally Daan')
   assert.equal(find('Manchester United vs Chelsea'), null, 'the first teams, not the youth teams')
   assert.equal(find('Wydad Fes vs Hassania Agadir'), null, 'Wydad is the name of several clubs')
+  assert.equal(find('CSKA Sofia vs FK Septemvri Sofia'), null, 'another derby in the same city')
 })
 
 test('the same match is found in another source by its country, time and teams', () => {
@@ -377,16 +379,31 @@ test('a key that was copied with its dots is not complete', () => {
   for (const key of ['ft_default_5b6••••••', 'abc…xyz', 'abc\n123', '']) assert.ok(!isCompleteKey(key), key)
 })
 
-test('GOAL API scores count only when the match is over', () => {
-  const row = (matchStatus: string, homeTeamScore: string | null, awayTeamScore: string | null): GoalRow => ({
+test('GOAL API scores count after 90 minutes, and only when they are final', () => {
+  const row = (matchStatus: string, home: string | null, away: string | null) => ({
     kickoffUtc: '2026-12-26T16:30:00.000Z', countryName: 'Senegal', homeTeamName: 'Wally Daan', awayTeamName: 'Teungueth',
-    matchStatus, homeTeamScore, awayTeamScore,
+    matchStatus, homeTeamFtScore: home, awayTeamFtScore: away, homeTeamScore: '0', awayTeamScore: '0',
   })
-  assert.deepEqual(readGoalRow(row('FINISHED', '0', '0')), [
-    { kickoff: '2026-12-26T16:30:00.000Z', country: 'Senegal', home_team: 'Wally Daan', away_team: 'Teungueth', score: { home: 0, away: 0 } },
+  const score = (...args: Parameters<typeof row>) => readGoalRow(row(...args))[0].score
+  assert.deepEqual(readGoalRow(row('FINISHED', '1', '2')), [
+    { kickoff: '2026-12-26T16:30:00.000Z', country: 'Senegal', home_team: 'Wally Daan', away_team: 'Teungueth', score: { home: 1, away: 2 } },
   ])
-  assert.equal(readGoalRow(row('LIVE', '1', '1'))[0].score, null)
-  assert.equal(readGoalRow(row('SCHEDULED', '', ''))[0].score, null)
-  assert.equal(readGoalRow(row('FINISHED', '', null))[0].score, null)
-  assert.deepEqual(readGoalRow({ ...row('FINISHED', '1', '0'), awayTeamName: '' }), [])
+  assert.deepEqual(score('AFTER_ET', '1', '1'), { home: 1, away: 1 })
+  assert.deepEqual(score('AFTER_PEN', '0', '0'), { home: 0, away: 0 })
+  for (const status of ['SCHEDULED', 'LIVE', 'POSTPONED', 'CANCELLED', 'ABANDONED', 'AWARDED']) assert.equal(score(status, '3', '0'), null, status)
+  assert.equal(score('FINISHED', null, null), null, 'the 90 minutes score is not in yet')
+  assert.equal(score('FINISHED', '', ''), null)
+  assert.deepEqual(readGoalRow({ ...row('FINISHED', '1', '0'), awayTeamName: null }), [])
+})
+
+test('countries are recognised under the names that other sources use', () => {
+  const at = (country: string) => ({ kickoff: '2026-12-27T14:00:00Z', country, home_team: 'Alpha Town', away_team: 'Omega Rovers' })
+  const other = { ...at(''), home_team: 'Alfa Town', away_team: 'Omega' }
+  const same = (ours: string, theirs: string) => findSameMatch(at(ours), [{ ...other, country: theirs }]) !== null
+  for (const [ours, theirs] of [
+    ['South Korea', 'Korea Republic'], ['China', 'China PR'], ['Ireland', 'Republic of Ireland'], ['DR Congo', 'Congo-DR'],
+    ['International', 'intl'], ['Africa', 'World'], ['Czechia', 'Czech Republic'], ['Ivory Coast', 'Ivory-Coast'],
+  ]) assert.ok(same(ours, theirs), `${ours} = ${theirs}`)
+  assert.ok(!same('Congo', 'Congo DR'))
+  assert.ok(!same('Ireland', 'Northern Ireland'))
 })

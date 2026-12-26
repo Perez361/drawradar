@@ -151,11 +151,8 @@ function abbreviated(short: string, words: string[]): number[] {
   return words.map((_, at) => startingAt(at, short) ?? []).find((found) => found.length > 1) ?? []
 }
 
-/** Long words say more about a team than short ones, and "United" says very little. */
-const weightOf = (word: string) => word.length * (SHARED.has(word) ? 0.3 : 1)
+const isShared = (word: string) => SHARED.has(word)
 const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0)
-/** The name without the words that many clubs share. */
-const ownPart = (words: string[]) => words.filter((word) => !SHARED.has(word)).join('')
 
 interface Comparison {
   /** From 0 for different names to 1 for the same name. */
@@ -164,7 +161,8 @@ interface Comparison {
   covered: number
 }
 
-function compare(one: string, other: string): Comparison {
+/** `saysLittle` tells which words do not show which club it is. */
+function compare(one: string, other: string, saysLittle = isShared): Comparison {
   const [a, b] = [wordsOf(one), wordsOf(other)]
   if (markOf(one) !== markOf(other) || !a.length || !b.length) return { likeness: 0, covered: 0 }
 
@@ -179,6 +177,9 @@ function compare(one: string, other: string): Comparison {
   markAbbreviations(a, inA, b, inB)
   markAbbreviations(b, inB, a, inA)
 
+  // Long words say more about a team than short ones, and "United" says very little.
+  const weightOf = (word: string) => word.length * (saysLittle(word) ? 0.3 : 1)
+  const ownPart = (words: string[]) => words.filter((word) => !saysLittle(word)).join('')
   const shared = (words: string[], found: number[]) => sum(words.map((word, i) => weightOf(word) * found[i]))
   const [sharedA, sharedB] = [shared(a, inA), shared(b, inB)]
   const [fullA, fullB] = [sum(a.map(weightOf)), sum(b.map(weightOf))]
@@ -200,10 +201,13 @@ interface Demand {
 
 /** The match that looks most like this one, if it meets the demand and nothing else comes close. */
 function likeliest<T extends Teams>(match: Teams, list: T[], { certain, alike }: Demand): T | null {
+  // In a derby the city is in both names, so it does not show which of its clubs these are.
+  const inBoth = wordsOf(match.home_team).filter((word) => wordsOf(match.away_team).includes(word))
+  const saysLittle = (word: string) => isShared(word) || inBoth.includes(word)
   const ranked = list
     .map((other) => {
-      const home = compare(match.home_team, other.home_team).likeness
-      const away = compare(match.away_team, other.away_team).likeness
+      const home = compare(match.home_team, other.home_team, saysLittle).likeness
+      const away = compare(match.away_team, other.away_team, saysLittle).likeness
       return { other, home, away, total: home + away }
     })
     .sort((a, b) => b.total - a.total)
@@ -218,10 +222,20 @@ function likeliest<T extends Teams>(match: Teams, list: T[], { certain, alike }:
 const SAME_PLACE: Record<string, string> = {
   africa: 'world',
   'bosnia and herzegovina': 'bosnia',
+  'bosnia and herzegovina and herzegovina': 'bosnia',
+  'china pr': 'china',
   'congo dr': 'dr congo',
   czechia: 'czech republic',
+  eurocups: 'world',
+  europe: 'world',
   international: 'world',
+  intl: 'world',
+  'korea republic': 'south korea',
+  'kyrgyz republic': 'kyrgyzstan',
   'north macedonia': 'macedonia',
+  'republic of ireland': 'ireland',
+  surinam: 'suriname',
+  worldcup: 'world',
 }
 const placeOf = (country: string) => {
   const place = plain(country).replace(/-/g, ' ')
@@ -265,6 +279,6 @@ export function findMatch<T extends Teams & { kickoff: string }>(
   const likely = likeliest({ home_team, away_team }, matches.filter((m) => daysApart(m) === 0), { certain: 0.9, alike: 0.5 })
   // "Al Ahli Tripoli" is not the "Al Ahli" of another country: the word that is missing tells them apart.
   const isAnother = (name: string, real: string) =>
-    wordsOf(real).every((word) => SHARED.has(word)) && compare(name, real).covered < 0.75
+    wordsOf(real).every(isShared) && compare(name, real).covered < 0.75
   return likely && !isAnother(home_team, likely.home_team) && !isAnother(away_team, likely.away_team) ? likely : null
 }

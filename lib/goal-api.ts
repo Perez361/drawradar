@@ -1,24 +1,32 @@
 // GOAL API client. Docs: https://goal-api.com/documentation
 //
 // The second free source for scores. It helps out when KickoffAPI is down or does not have a match. The
-// free plan has 1,000 requests a day. A request gives 50 matches, so a whole day takes about 10.
+// free plan has 1,000 requests a day. A request gives 100 matches, so a busy Saturday takes about 15.
 
 import type { WorldMatch } from './world-scores'
 
 const BASE_URL = 'https://api.goal-api.com/v1'
-const PAGE_SIZE = 50
+/** The most they allow. */
+const PAGE_SIZE = 100
 /** Pages asked for at the same time. */
 const AT_ONCE = 5
 const RETRY_WAIT_MS = 2000
 
+/** Full time, after extra time, and after penalties. All three have a score after 90 minutes. */
+const OVER = ['FINISHED', 'AFTER_ET', 'AFTER_PEN']
+
 export interface GoalRow {
-  kickoffUtc: string
-  countryName: string
-  homeTeamName: string
-  awayTeamName: string
+  kickoffUtc: string | null
+  countryName: string | null
+  homeTeamName: string | null
+  awayTeamName: string | null
   matchStatus: string
-  homeTeamScore: string | null
-  awayTeamScore: string | null
+  /**
+   * The score after 90 minutes, which can come in later than the status. Their other field, homeTeamScore,
+   * is no replacement: it includes extra time, and for some matches it stays 0-0 whatever the result was.
+   */
+  homeTeamFtScore: string | null
+  awayTeamFtScore: string | null
 }
 
 interface Page {
@@ -72,10 +80,10 @@ export class GoalApi {
         problem = 'no answer'
         continue
       }
-      const body = (await res.json().catch(() => null)) as (Page & { error?: { code?: string } }) | null
+      const body = (await res.json().catch(() => null)) as (Page & { code?: string }) | null
       if (res.ok && body?.data && body.pagination) return body
       if (res.status === 401) throw new Error('GOAL API did not accept the key in GOAL_API_KEY.')
-      problem = res.ok ? 'an answer that breaks off' : `error ${res.status}${body?.error?.code ? ` ${body.error.code}` : ''}`
+      problem = res.ok ? 'an answer that breaks off' : `error ${res.status}${body?.code ? ` ${body.code}` : ''}`
       if (!res.ok && res.status < 500) break
     }
     throw new Error(`The GOAL API request failed: ${problem}`)
@@ -86,7 +94,7 @@ export class GoalApi {
 export function readRow(row: GoalRow): WorldMatch[] {
   const { homeTeamName: home_team, awayTeamName: away_team, kickoffUtc: kickoff } = row
   if (!home_team || !away_team || !kickoff) return []
-  const [home, away] = [Number(row.homeTeamScore || NaN), Number(row.awayTeamScore || NaN)]
-  const isOver = row.matchStatus === 'FINISHED' && Number.isInteger(home) && Number.isInteger(away)
+  const [home, away] = [Number(row.homeTeamFtScore || NaN), Number(row.awayTeamFtScore || NaN)]
+  const isOver = OVER.includes(row.matchStatus) && Number.isInteger(home) && Number.isInteger(away)
   return [{ kickoff, country: row.countryName ?? '', home_team, away_team, score: isOver ? { home, away } : null }]
 }
