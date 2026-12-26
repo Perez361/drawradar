@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { readPrice } from '../lib/bsd-api.ts'
 import { combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
+import { parseMatches } from '../lib/parse-odds.ts'
 import { choosePicks, type Candidate } from '../lib/picks.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
@@ -86,4 +87,21 @@ test('Bzzoiro prices ignore in-play odds and need all three outcomes', () => {
   assert.deepEqual(readPrice([...live, ...before]), { price: { home: 2.4, draw: 2.72, away: 3.3 }, books: 30 })
   assert.equal(readPrice([row('HOME', 2.4), row('DRAW', null), row('AWAY', 3.3)]), null)
   assert.equal(readPrice([]), null)
+})
+
+test('typed matches are read in the ways people write them', () => {
+  const odds = { home: 2.3, draw: 2.8, away: 3.4 }
+  for (const line of [
+    'Kotoko vs Hearts 2.30 2.80 3.40',
+    'Kotoko vs Hearts, 2,30, 2,80, 3,40',
+    'Kotoko vs Hearts - 2.30/2.80/3.40',
+    'Kotoko vs Hearts 1: 2.30 X: 2.80 2: 3.40',
+    'Kotoko vs Hearts\t2.30\t2.80\t3.40',
+  ]) {
+    assert.deepEqual(parseMatches(line), [{ name: 'Kotoko vs Hearts', odds }], line)
+  }
+  assert.deepEqual(parseMatches('Club 1900 vs B 2.5 3 2.9')[0], { name: 'Club 1900 vs B', odds: { home: 2.5, draw: 3, away: 2.9 } })
+  assert.equal(parseMatches('Kotoko vs Hearts')[0].odds, null)
+  assert.equal(parseMatches('Kotoko vs Hearts 2.30')[0].odds, null)
+  assert.equal(parseMatches('a 2 3 4\n\n  \nb 2 3 4').length, 2)
 })

@@ -38,6 +38,9 @@ today). Each run:
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `supabase/setup.sql` | The database tables |
 
+Leagues without a data source can still be checked by hand: `/check` takes the three odds from any
+bookmaker and gives the draw chance from the same model.
+
 ## Setup
 
 1. **Database:** open Supabase → SQL Editor, paste all of `supabase/setup.sql` and press Run.

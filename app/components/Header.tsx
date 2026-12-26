@@ -26,7 +26,8 @@ export default function Header() {
       </Link>
       <nav className="flex items-center gap-4 md:gap-6 text-sm" style={{ color: 'var(--radar-muted)' }}>
         <Link href="/" className="hover:text-white transition-colors">Picks</Link>
-        <Link href="/history" className="hover:text-white transition-colors">Track record</Link>
+        <Link href="/check" className="hover:text-white transition-colors">Check<span className="hidden sm:inline"> a match</span></Link>
+        <Link href="/history" className="hover:text-white transition-colors"><span className="hidden sm:inline">Track </span><span className="capitalize sm:lowercase">record</span></Link>
         <Link href="/#how-it-works" className="hover:text-white transition-colors hidden md:inline">How it works</Link>
         <button
           className="hidden md:block px-4 py-1.5 rounded text-sm font-medium transition-all"

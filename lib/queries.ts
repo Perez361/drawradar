@@ -2,6 +2,8 @@
 
 import { addDays, utcDate } from './dates'
 import { db, must, type MatchRow, type PickRow, type RunRow, type TierRecord } from './db'
+import type { DrawModel } from './draw-model'
+import { STARTING_MODEL } from './leagues'
 
 export async function getDay(date: string): Promise<{ picks: PickRow[]; matchesChecked: number }> {
   const [picks, matches] = await Promise.all([
@@ -46,6 +48,11 @@ export async function getModelInfo(): Promise<{ trained_on: number; created_at: 
     db().from('draw_models').select('trained_on, created_at').order('version', { ascending: false }).limit(1),
   )
   return rows[0] ?? null
+}
+
+export async function getCurrentModel(): Promise<DrawModel> {
+  const rows = await must(db().from('draw_models').select('*').order('version', { ascending: false }).limit(1))
+  return rows[0] ?? STARTING_MODEL
 }
 
 const HISTORY_DAYS = 14
