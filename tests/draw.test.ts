@@ -107,6 +107,30 @@ test('typed matches are read in the ways people write them', () => {
   assert.equal(parseMatches('Kotoko vs Hearts')[0].odds, null)
   assert.equal(parseMatches('Kotoko vs Hearts 2.30')[0].odds, null)
   assert.equal(parseMatches('a 2 3 4\n\n  \nb 2 3 4').length, 2)
+  assert.equal(parseMatches('2.30 2.80 3.40\n2.10 2.90 3.70').length, 2, 'odds without names')
+  assert.deepEqual(parseMatches('Football\nToday\nSign in'), [])
+
+  const [unfinished, typo, next] = parseMatches('Medeama vs Aduana\nTeam A vs Team B 2.1 21 3.5\n2.30 2.80 3.40')
+  assert.equal(unfinished.odds, null)
+  assert.deepEqual([typo.name, typo.odds?.draw], ['Team A vs Team B', 21], 'a typing mistake never takes odds from the next line')
+  assert.deepEqual([next.name, next.odds?.draw], ['', 2.8])
+})
+
+test('matches are read from text copied from a bookmaker page', () => {
+  const expected = [
+    { name: 'Asante Kotoko vs Hearts of Oak', odds: { home: 2.3, draw: 2.8, away: 3.4 } },
+    { name: 'MC Alger vs USM Alger', odds: { home: 2.35, draw: 2.75, away: 3.5 } },
+  ]
+  const read = (text: string) => parseMatches(text).map(({ name, odds }) => ({ name, odds }))
+  const pages = {
+    'each part on its own line, with a goals market after it':
+      'Football\nToday\nGhana - Premier League\n1\nX\n2\nOver\nUnder\n15:00\nID: 23456\nAsante Kotoko\nHearts of Oak\n2.30\n2.80\n3.40\n2.5\n1.95\n1.75\n+98\n' +
+      'Algeria - Ligue 1\n26/12 17:00\nID: 23457\nMC Alger\nUSM Alger\n2.35\n2.75\n3.50\n2.5\n2.10\n1.65\n+101\nLoad more',
+    'table cells': '15:00\nAsante Kotoko\nHearts of Oak\t2.30\n2.80\n3.40\t2.5\n1.95\n1.75\n17:00\nMC Alger\nUSM Alger\t2.35\n2.75\n3.50\t+101',
+    'the odds between the teams': 'Ghana Premier League\nAsante Kotoko\n2.30 2.80 3.40\nHearts of Oak\nLigue 1\nMC Alger\n2.35 2.75 3.50\nUSM Alger',
+    'one row per match': '15:00 23456 Asante Kotoko vs Hearts of Oak 2.30 2.80 3.40 2.5 1.95 1.75 +98\n17:00 23457 MC Alger vs USM Alger 2.35 2.75 3.50',
+  }
+  for (const [layout, text] of Object.entries(pages)) assert.deepEqual(read(text), expected, layout)
 })
 
 test('typed odds give the same chance as the picks, and odds that cannot be right give none', () => {

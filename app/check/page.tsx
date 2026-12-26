@@ -30,8 +30,8 @@ export default async function CheckPage() {
       <main className="max-w-3xl mx-auto px-4 py-8 sm:py-10">
         <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight">Check a match</h1>
         <p className="text-sm mb-6" style={{ color: '#a8b3c2' }}>
-          For matches we do not cover. Type the odds your bookmaker shows, and we work out the draw chance the same
-          way as for our own picks. It works for any league in the world.
+          For matches we do not cover. Paste or type the odds your bookmaker shows, and we work out the draw chance the
+          same way as for our own picks. It works for any league in the world.
         </p>
         <MatchChecker
           intercept={model.intercept}

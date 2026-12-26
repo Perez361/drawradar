@@ -8,9 +8,10 @@ import type { Reply } from './ask'
 import { isOwner, signIn, signOut } from '@/lib/auth'
 import { isDate, longDate } from '@/lib/dates'
 import { removeMyMatch, saveMyMatches, saveMyScore } from '@/lib/my-matches'
-import { parseMatches } from '@/lib/typed-matches'
+import type { TypedMatch } from '@/lib/typed-matches'
 
 const MAX_MATCHES = 200
+const MAX_NAME = 120
 
 const done = (message = ''): Reply => ({ ok: true, message })
 const refused = (message: string): Reply => ({ ok: false, message })
@@ -39,12 +40,11 @@ async function asOwner(work: () => Promise<Reply>): Promise<Reply> {
   }
 }
 
-export async function saveMatches(date: string, text: string): Promise<Reply> {
+export async function saveMatches(date: string, matches: Array<Pick<TypedMatch, 'name' | 'odds'>>): Promise<Reply> {
   return asOwner(async () => {
     if (!isDate(date)) return refused('Choose the day of the matches first.')
-    const typed = parseMatches(text)
-    if (typed.length > MAX_MATCHES) return refused(`That is too many at once. Save at most ${MAX_MATCHES} matches.`)
-    const saved = await saveMyMatches(date, typed)
+    if (matches.length > MAX_MATCHES) return refused(`That is too many at once. Save at most ${MAX_MATCHES} matches.`)
+    const saved = await saveMyMatches(date, matches.map(({ name, odds }) => ({ name: name.slice(0, MAX_NAME), odds })))
     if (!saved) return done('These matches already have a score, so nothing was changed.')
     return done(`Saved ${saved} ${saved === 1 ? 'match' : 'matches'} for ${longDate(date)}.`)
   })

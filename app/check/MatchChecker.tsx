@@ -30,6 +30,9 @@ interface Checked extends TypedMatch {
 
 export default function MatchChecker({ intercept, slope, todaysChances, saveDate }: Props) {
   const [text, setText] = useState('')
+  const [showAll, setShowAll] = useState(false)
+  /** Ticks changed by hand. Without a change, the best 10 are ticked. */
+  const [ticks, setTicks] = useState<Record<string, boolean>>({})
   const [chosenDate, setChosenDate] = useState<string | null>(null)
   const [reply, setReply] = useState<Reply | null>(null)
   const [saving, startSaving] = useTransition()
@@ -51,15 +54,18 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
   const typed = parseMatches(text).map(check)
   const results = [...typed].sort((a, b) => (b.chance ?? -1) - (a.chance ?? -1))
   const canSave = (r: Checked) => r.chance !== null && r.name !== ''
-  const ready = typed.filter(canSave).length
+  const isTicked = (r: Checked, place: number) => canSave(r) && (ticks[r.name] ?? place < MAX_PICKS)
+  const ticked = results.filter(isTicked)
 
   const date = chosenDate ?? saveDate ?? ''
   const save = () =>
     startSaving(async () => {
-      const answer = await ask(() => saveMatches(date, text))
+      const answer = await ask(() => saveMatches(date, ticked.map(({ name, odds }) => ({ name, odds }))))
       setReply(answer)
-      // Lines that could not be saved stay, so they can be corrected.
-      if (answer.ok) setText(typed.filter((r) => !canSave(r)).map((r) => r.line).join('\n'))
+      if (!answer.ok) return
+      // Typed lines that could not be saved stay, so they can be corrected.
+      setText(typed.filter((r) => !canSave(r) && !r.line.includes('\n')).map((r) => r.line).join('\n'))
+      setTicks({})
     })
 
   return (
@@ -67,7 +73,8 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
       <div className="rounded-xl p-4 sm:p-6 mb-6" style={card}>
         <label htmlFor="matches" className="block font-semibold mb-1">Your matches</label>
         <p id="matches-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
-          One match per line: the teams, then the odds for home win, draw and away win.
+          Paste matches from your bookmaker’s page, as many as you like. Or type one per line: the teams, then the odds
+          for home win, draw and away win.
         </p>
         <textarea
           id="matches"
@@ -82,18 +89,36 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
         />
       </div>
 
+      {text.trim() !== '' && results.length === 0 && (
+        <p className="text-sm mb-6" style={{ color: AMBER }}>
+          No matches found yet. Each match needs two teams and three odds: home, draw, away.
+        </p>
+      )}
+
       {results.length > 0 && (
         <ul className="rounded-xl overflow-hidden mb-6" style={card} aria-live="polite">
-          {results.map((r, i) => (
+          {results.slice(0, showAll ? undefined : MAX_PICKS).map((r, i) => (
             <li
-              key={`${i}-${r.line}`}
+              key={`${i}-${r.name}`}
               className="flex items-center gap-4 px-4 sm:px-5 py-3"
               style={i > 0 ? { borderTop: '1px solid var(--radar-border)' } : undefined}
             >
-              <div className="flex-1 min-w-0">
-                <p className="font-semibold text-sm sm:text-base break-words">{r.name || 'Your match'}</p>
-                <p className="text-sm" style={{ color: r.color }}>{r.verdict}</p>
-              </div>
+              <label className="flex-1 min-w-0 flex items-center gap-3">
+                {saveDate !== null && (
+                  <input
+                    type="checkbox"
+                    disabled={!canSave(r)}
+                    checked={isTicked(r, i)}
+                    onChange={(e) => setTicks({ ...ticks, [r.name]: e.target.checked })}
+                    className="w-5 h-5 flex-shrink-0"
+                    style={{ accentColor: GREEN }}
+                  />
+                )}
+                <span className="min-w-0">
+                  <span className="block font-semibold text-sm sm:text-base break-words">{r.name || r.line}</span>
+                  <span className="block text-sm" style={{ color: r.color }}>{r.verdict}</span>
+                </span>
+              </label>
               {r.chance !== null && (
                 <div className="text-right flex-shrink-0">
                   <p className="text-xl font-bold tabular-nums" style={{ color: r.color }}>{Math.round(r.chance * 100)}%</p>
@@ -102,6 +127,13 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
               )}
             </li>
           ))}
+          {results.length > MAX_PICKS && (
+            <li style={{ borderTop: '1px solid var(--radar-border)' }}>
+              <button type="button" onClick={() => setShowAll(!showAll)} className="w-full px-4 py-3 text-sm" style={{ color: GREEN }}>
+                {showAll ? `Show only the best ${MAX_PICKS}` : `Show all ${results.length} matches`}
+              </button>
+            </li>
+          )}
         </ul>
       )}
 
@@ -123,13 +155,13 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
           />
           <button
             type="submit"
-            disabled={saving || ready === 0}
+            disabled={saving || ticked.length === 0}
             className="px-4 py-2 rounded font-medium disabled:opacity-50"
             style={{ background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }}
           >
-            {saving ? 'Saving…' : ready === 1 ? 'Save 1 match' : `Save ${ready} matches`}
+            {saving ? 'Saving…' : ticked.length === 1 ? 'Save 1 match' : `Save ${ticked.length} matches`}
           </button>
-          {ready < results.length && (
+          {!results.every(canSave) && (
             <p style={{ color: 'var(--radar-muted)' }}>To be saved, a match needs both teams and all three odds.</p>
           )}
         </form>

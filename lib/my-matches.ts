@@ -15,7 +15,7 @@ import { findMatch, type TypedMatch } from './typed-matches'
 const LOOK_BACK_DAYS = 7
 
 /** Saves the matches that have a name and usable odds, and returns how many. */
-export async function saveMyMatches(date: string, typed: TypedMatch[]): Promise<number> {
+export async function saveMyMatches(date: string, typed: Array<Pick<TypedMatch, 'name' | 'odds'>>): Promise<number> {
   const model = await getCurrentModel()
   const saved: MyMatchRow[] = await must(db().from('draw_my_matches').select('*').eq('match_date', date))
   const known = new Map(saved.map((m) => [m.name.toLowerCase(), m]))
