@@ -1,12 +1,17 @@
-// The leagues DrawRadar follows, by their key in The Odds API.
+// The leagues DrawRadar follows. Each league comes from exactly one source, so a match can
+// never be counted twice:
 //
-// usualDraw      The bookmakers' average fair chance of a draw in this league. When credits
-//                are short, leagues with a higher number are looked up first.
+//   The Odds API            keys that start with "soccer_"
+//   Bzzoiro Sports Data     leagues with a bsdId, which The Odds API does not have
+//
+// usualDraw      The bookmakers' average fair chance of a draw in this league. When Odds API
+//                credits are short, leagues with a higher number are looked up first.
 // shift, weight  How the league's draws compared with its odds from 2005 to 2026. This is the
 //                model's starting point, and new results keep adjusting it.
 //
-// To add a league, add one line with its key from
-// https://the-odds-api.com/sports-odds-data/sports-apis.html (leave out shift and weight).
+// To add a league, add one line (leave out shift and weight). The keys are listed at
+// https://the-odds-api.com/sports-odds-data/sports-apis.html and the ids at
+// https://sports.bzzoiro.com/leagues/.
 //
 // Cups are left out on purpose. Their final score can include extra time, but a draw only
 // counts after 90 minutes.
@@ -17,7 +22,9 @@ export interface League {
   name: string
   country: string
   flag: string
-  usualDraw: number
+  /** The league's id at Bzzoiro Sports Data, if it comes from there. */
+  bsdId?: number
+  usualDraw?: number
   shift?: number
   weight?: number
 }
@@ -62,6 +69,33 @@ export const LEAGUES: Record<string, League> = {
   soccer_korea_kleague1: { name: 'K League 1', country: 'South Korea', flag: '🇰🇷', usualDraw: 0.275 },
   soccer_china_superleague: { name: 'Super League', country: 'China', flag: '🇨🇳', usualDraw: 0.237, shift: 0.057, weight: 760 },
   soccer_australia_aleague: { name: 'A-League', country: 'Australia', flag: '🇦🇺', usualDraw: 0.245 },
+
+  // From Bzzoiro Sports Data
+  morocco_botola_pro: { name: 'Botola Pro', country: 'Morocco', flag: '🇲🇦', bsdId: 53 },
+  tunisia_ligue_1: { name: 'Ligue 1', country: 'Tunisia', flag: '🇹🇳', bsdId: 47 },
+  nigeria_npfl: { name: 'NPFL', country: 'Nigeria', flag: '🇳🇬', bsdId: 28 },
+  angola_girabola: { name: 'Girabola', country: 'Angola', flag: '🇦🇴', bsdId: 98 },
+  colombia_primera_a: { name: 'Primera A', country: 'Colombia', flag: '🇨🇴', bsdId: 80 },
+  ecuador_serie_a: { name: 'Serie A', country: 'Ecuador', flag: '🇪🇨', bsdId: 112 },
+  peru_liga_1: { name: 'Liga 1', country: 'Peru', flag: '🇵🇪', bsdId: 113 },
+  saudi_pro_league: { name: 'Pro League', country: 'Saudi Arabia', flag: '🇸🇦', bsdId: 17 },
+  usa_usl_championship: { name: 'USL Championship', country: 'USA', flag: '🇺🇸', bsdId: 57 },
+  england_national_league: { name: 'National League', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', bsdId: 91 },
+  scotland_championship: { name: 'Championship', country: 'Scotland', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', bsdId: 130 },
+  italy_serie_c_a: { name: 'Serie C, Group A', country: 'Italy', flag: '🇮🇹', bsdId: 101 },
+  italy_serie_c_b: { name: 'Serie C, Group B', country: 'Italy', flag: '🇮🇹', bsdId: 103 },
+  italy_serie_c_c: { name: 'Serie C, Group C', country: 'Italy', flag: '🇮🇹', bsdId: 102 },
+  portugal_liga_2: { name: 'Liga Portugal 2', country: 'Portugal', flag: '🇵🇹', bsdId: 88 },
+  portugal_liga_3: { name: 'Liga 3', country: 'Portugal', flag: '🇵🇹', bsdId: 82 },
+  portugal_campeonato: { name: 'Campeonato de Portugal', country: 'Portugal', flag: '🇵🇹', bsdId: 95 },
+  france_ligue_3: { name: 'Ligue 3', country: 'France', flag: '🇫🇷', bsdId: 105 },
+  belgium_challenger_pro: { name: 'Challenger Pro League', country: 'Belgium', flag: '🇧🇪', bsdId: 97 },
+  netherlands_eerste_divisie: { name: 'Eerste Divisie', country: 'Netherlands', flag: '🇳🇱', bsdId: 108 },
+  turkey_1_lig: { name: '1. Lig', country: 'Turkey', flag: '🇹🇷', bsdId: 107 },
+  romania_superliga: { name: 'Superliga', country: 'Romania', flag: '🇷🇴', bsdId: 23 },
+  bulgaria_parva_liga: { name: 'Parva Liga', country: 'Bulgaria', flag: '🇧🇬', bsdId: 22 },
+  czech_first_league: { name: 'First League', country: 'Czechia', flag: '🇨🇿', bsdId: 99 },
+  slovakia_nike_liga: { name: 'Niké liga', country: 'Slovakia', flag: '🇸🇰', bsdId: 109 },
 }
 
 /** What the model knows before it has seen any of our own results: 211,100 matches, 2005-2026. */
@@ -76,5 +110,5 @@ export const STARTING_MODEL: DrawModel = {
 }
 
 export function leagueOf(key: string): League {
-  return LEAGUES[key] ?? { name: key, country: '', flag: '⚽', usualDraw: 0.25 }
+  return LEAGUES[key] ?? { name: key, country: '', flag: '⚽' }
 }

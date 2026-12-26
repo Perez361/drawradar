@@ -25,8 +25,16 @@ const STORAGE_KEY = 'drawradar-admin'
 const GREEN = '#00ff87'
 const RED = '#f87171'
 const AMBER = '#f59e0b'
+const LABELS = { Worked: GREEN, 'Worked, with a problem': AMBER, Failed: RED, 'Not finished': AMBER }
+const WITHOUT: Record<string, string> = { BSD_API_TOKEN: 'African and other extra leagues are left out. ' }
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }
+
+function labelOf(run: Run): keyof typeof LABELS {
+  if (run.status === 'running') return 'Not finished'
+  if (run.status === 'error') return 'Failed'
+  return run.message.includes('Problem:') ? 'Worked, with a problem' : 'Worked'
+}
 
 export default function AdminPage() {
   const [password, setPassword] = useState('')
@@ -109,7 +117,7 @@ export default function AdminPage() {
               <h2 className="font-semibold mb-3">Setup</h2>
               <ul className="flex flex-col gap-1.5 text-sm">
                 {status.settings.map((s) => (
-                  <Check key={s.name} ok={s.set} text={s.set ? s.name : `${s.name} is missing. Add it in Vercel → Settings → Environment Variables, then redeploy.`} />
+                  <Check key={s.name} ok={s.set} text={s.set ? s.name : `${s.name} is missing. ${WITHOUT[s.name] ?? ''}Add it in Vercel → Settings → Environment Variables, then redeploy.`} />
                 ))}
                 <Check ok={status.database.ok} text={status.database.ok ? 'Database connected' : status.database.message} />
               </ul>
@@ -137,8 +145,8 @@ export default function AdminPage() {
               <ul className="flex flex-col gap-3 text-sm">
                 {status.runs.map((r) => (
                   <li key={r.id}>
-                    <p style={{ color: r.status === 'ok' ? GREEN : r.status === 'error' ? RED : AMBER }}>
-                      {r.status === 'ok' ? 'Worked' : r.status === 'error' ? 'Failed' : 'Not finished'}
+                    <p style={{ color: LABELS[labelOf(r)] }}>
+                      {labelOf(r)}
                       <span style={{ color: 'var(--radar-muted)' }}>
                         {' '}· {new Date(r.started_at).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })} UTC ·{' '}
                         {r.trigger === 'schedule' ? 'automatic' : 'by hand'}

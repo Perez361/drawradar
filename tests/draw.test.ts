@@ -1,6 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { readPrice } from '../lib/bsd-api.ts'
 import { combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { choosePicks, type Candidate } from '../lib/picks.ts'
@@ -71,4 +72,18 @@ test('scores and prices are read by team name, not by position', () => {
     { key: 'no draw price', markets: [{ key: 'h2h', outcomes: outcomes.slice(1) }] },
   ]
   assert.deepEqual(pricesOf({ ...base, bookmakers: books }), [{ home: 2.6, draw: 3.1, away: 2.8 }])
+})
+
+test('Bzzoiro prices ignore in-play odds and need all three outcomes', () => {
+  const row = (outcome: string, decimal_odds: number | null, is_live: boolean | null = null) => ({
+    outcome,
+    decimal_odds,
+    is_live,
+    bookmaker_count: 30,
+  })
+  const before = [row('HOME', 2.4), row('DRAW', 2.72), row('AWAY', 3.3)]
+  const live = [row('HOME', 9, true), row('DRAW', 1.2, true), row('AWAY', 9, true)]
+  assert.deepEqual(readPrice([...live, ...before]), { price: { home: 2.4, draw: 2.72, away: 3.3 }, books: 30 })
+  assert.equal(readPrice([row('HOME', 2.4), row('DRAW', null), row('AWAY', 3.3)]), null)
+  assert.equal(readPrice([]), null)
 })

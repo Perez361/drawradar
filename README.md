@@ -34,13 +34,14 @@ today). Each run:
 | `lib/draw-model.ts` | Turns bookmaker prices into a draw chance, and learns from results |
 | `lib/picks.ts` | Chooses and ranks the picks |
 | `lib/leagues.ts` | The leagues we follow. Add one here |
-| `lib/odds-api.ts` | The Odds API client |
+| `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
+| `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola |
 | `supabase/setup.sql` | The database tables |
 
 ## Setup
 
 1. **Database:** open Supabase → SQL Editor, paste all of `supabase/setup.sql` and press Run.
-2. **Settings:** in Vercel → Settings → Environment Variables, add the four below, then redeploy.
+2. **Settings:** in Vercel → Settings → Environment Variables, add the ones below, then redeploy.
 3. **Check:** open `/admin` on your site and enter your `CRON_SECRET`. It shows anything that is
    missing, and **Run update now** creates the first picks.
 
@@ -49,12 +50,15 @@ today). Each run:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
+| `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, the 25 extra leagues are left out |
 | `CRON_SECRET` | Any long random text you choose. It is also the admin password |
 
 ## Good to know
 
 - **Credits:** the free 500 credits a month are enough. The job spreads them over the month, and
   skips the leagues with the fewest draws first if they run short.
+- **Two sources:** each league belongs to one source only, so no match is counted twice. If one
+  source fails, the other still works and `/admin` shows the problem.
 - **Vercel Hobby plan:** scheduled jobs may run at most once a day each, and items in `crons` in
   `vercel.json` may only contain `path` and `schedule`. Anything else makes Vercel reject the
   whole deployment, and the site quietly stays on the old version.
