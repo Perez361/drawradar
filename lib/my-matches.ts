@@ -5,7 +5,7 @@
 
 import type { BsdApi, BsdMatch } from './bsd-api'
 import { addDays, utcDate } from './dates'
-import { db, must, type MatchRow, type MyMatchRow } from './db'
+import { allRows, db, must, type MatchRow, type MyMatchRow } from './db'
 import { chanceFromOdds } from './draw-model'
 import { ODDSPAPI_KEYS } from './leagues'
 import { getCurrentModel } from './queries'
@@ -92,13 +92,15 @@ export async function fillInMyScores(bsd: BsdApi | null, now: Date): Promise<num
 }
 
 async function oddsPapiMatchesAround(date: string): Promise<RealMatch[]> {
-  const rows: MatchRow[] = await must(
+  const rows = await allRows<MatchRow>((from, to) =>
     db()
       .from('draw_matches')
       .select('*')
       .like('league', ODDSPAPI_KEYS)
       .gte('match_date', addDays(date, -1))
-      .lte('match_date', addDays(date, 1)),
+      .lte('match_date', addDays(date, 1))
+      .order('id')
+      .range(from, to),
   )
   return rows.map((m) => ({ ...m, event_date: m.kickoff, home_score: m.home_goals, away_score: m.away_goals }))
 }

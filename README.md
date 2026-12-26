@@ -36,7 +36,7 @@ today). Each run:
 | `lib/leagues.ts` | The leagues we follow. Add one here |
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
-| `lib/source-oddspapi.ts` | The third source, [OddsPapi](https://oddspapi.io): the other African leagues, such as Ghana, Algeria and Egypt, and a few from elsewhere |
+| `lib/source-oddspapi.ts` | The third source, [OddsPapi](https://oddspapi.io): leagues from all over the world that the first two do not have, such as Ghana, Algeria and Iran |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and finding their scores |
 | `lib/booking-picture.ts` | Reads the matches from a SportyBet booking picture |
 | `supabase/setup.sql` | The database tables |
@@ -70,23 +70,23 @@ do not count in the track record, and the model does not learn from them.
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys. Keep it secret |
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
 | `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, its leagues and cups are left out |
-| `ODDSPAPI_KEY` | Optional. Free from [oddspapi.io](https://oddspapi.io) (250 requests a month). Without it, most African leagues are left out |
+| `ODDSPAPI_KEY` | Optional. Free from [oddspapi.io](https://oddspapi.io) (250 requests a month). Without it, most African and other smaller leagues are left out |
 | `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 
 ## Good to know
 
 - **Credits:** the free 500 credits a month are enough. The job spreads them over the month, and
   skips the leagues with the fewest draws first if they run short.
-- **Three sources:** each league gets its odds from one source only, so no match is counted twice. If
-  one source fails, the others still work and `/admin` shows the problem.
+- **Three sources:** each league gets its odds from one source only, so no match is counted twice.
+  OddsPapi has leagues that we already get elsewhere too. Those are recognised by their matches and
+  left out. If one source fails, the others still work and `/admin` shows the problem.
 - **Results:** Bzzoiro gives these for free, for its own leagues and for those of The Odds API, whose
   matches are found by their kick-off and teams. Credits are only spent on the result of a pick that
   was not found.
 - **OddsPapi's requests:** the free 250 a month are about 8 a day. One gives the list of matches, one
   gives the prices of 5 leagues, and every single result costs one too. So the job looks up each match
   day once, starts with the leagues that usually draw the most, and never picks more matches from them
-  than it can get the results for. In a test over a whole month that was about 6 leagues and 6 picks a
-  day, and every pick got its result.
+  than it can get the results for. A normal day has about 6 leagues and 6 picks from OddsPapi.
 - **Vercel Hobby plan:** scheduled jobs may run at most once a day each, and items in `crons` in
   `vercel.json` may only contain `path` and `schedule`. Anything else makes Vercel reject the
   whole deployment, and the site quietly stays on the old version.

@@ -161,7 +161,8 @@ export interface RealMatch extends Teams {
   event_date: string
 }
 
-const DAY_MS = 24 * 3_600_000
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 const LETTERS: Record<string, string> = { ø: 'o', ł: 'l', đ: 'd', ı: 'i', ß: 'ss', æ: 'ae' }
 /** Words that do not tell one club from another, and cities that some official names leave out. */
 const IGNORED = new Set(
@@ -211,6 +212,11 @@ export function haveSameTeams(a: Teams, b: Teams): boolean {
   const isSame = (one: string, other: string) =>
     fits(wordsOf(one), wordsOf(other)) || fits(wordsOf(other), wordsOf(one))
   return isSame(a.home_team, b.home_team) && isSame(a.away_team, b.away_team)
+}
+
+/** True when two sources mean the same match. Their kick-off times can differ a little. */
+export function isSameMatch(a: Teams & { kickoff: string }, b: Teams & { kickoff: string }): boolean {
+  return Math.abs(Date.parse(a.kickoff) - Date.parse(b.kickoff)) <= HOUR_MS && haveSameTeams(a, b)
 }
 
 /**

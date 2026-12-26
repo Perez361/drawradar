@@ -104,3 +104,17 @@ export async function must<T>(
   }
   return data as NonNullable<T>
 }
+
+/** Supabase returns at most 1,000 rows at a time, so this asks for one part after the other. */
+export async function allRows<T>(
+  part: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: PostgrestError | null }>,
+  limit = Infinity,
+): Promise<T[]> {
+  const rows: T[] = []
+  while (rows.length < limit) {
+    const next = await must(part(rows.length, rows.length + 999))
+    if (!next.length) break
+    rows.push(...next)
+  }
+  return rows
+}

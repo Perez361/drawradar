@@ -9,7 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, daysLeftInMonth, utcDate } from './dates'
-import { must, type MatchRow, type PickRow } from './db'
+import { allRows, must, type MatchRow, type PickRow } from './db'
 import { combineBookmakers } from './draw-model'
 import { isOddsPapiLeague, ODDSPAPI_KEYS, oddsPapiLeague } from './leagues'
 import { FINISHED, LEAGUES_PER_REQUEST, OddsPapiBlocked, UPCOMING, type OddsPapi, type OddsPapiMatch } from './oddspapi'
@@ -22,14 +22,17 @@ import {
   type Score,
   type Settled,
 } from './save-matches'
+import { isSameMatch } from './typed-matches'
 
 const FREE_PLAN_REQUESTS = 250
 /** How far back a pick can still get its result. */
 const LOOK_BACK_DAYS = 7
-/** Enough matches to know what is usual in every league. Supabase returns at most this many. */
-const RECENT_MATCHES = 1000
-/** The draw chance we expect in a league we have not seen yet. It is what African leagues often have. */
-const NEW_LEAGUE_DRAW = 0.32
+/** Enough matches to know what is usual in every league. */
+const RECENT_MATCHES = 5000
+/** The draw chance we expect in a new league. It is a bit above average, so new leagues get a turn. */
+const NEW_LEAGUE_DRAW = 0.3
+/** The expected chance counts as this many matches, so one strange match does not say much. */
+const NEW_LEAGUE_WEIGHT = 5
 
 const ID_START = 'oddspapi-'
 const idOf = (match: OddsPapiMatch) => ID_START + match.fixtureId
@@ -83,7 +86,7 @@ export async function saveOddsPapiResults(
   return saveScores(supabase, leagues, (m) => scores.get(m.id) ?? null, now, (m) => !isFinished(m.id))
 }
 
-/** Returns how many leagues were added, or null if there was nothing to do. */
+/** Adds leagues that the other sources do not have. Returns null if the day was already looked up. */
 export async function lookUpOddsPapiPrices(
   supabase: SupabaseClient,
   api: OddsPapi,
@@ -92,32 +95,41 @@ export async function lookUpOddsPapiPrices(
 ): Promise<{ added: number; skipped: number } | null> {
   if (await isDone(supabase, api, date)) return null
 
-  const names = new Set<string>()
   const leagues = new Map<number, { key: string; matches: OddsPapiMatch[] }>()
   for (const m of await api.matches(date, addDays(date, 1))) {
-    const isNext = m.statusId === UPCOMING && m.startTime.startsWith(date) && Date.parse(m.startTime) > now.getTime()
-    if (!isNext || !m.hasOdds) continue
-    names.add(`${m.categoryName}: ${m.tournamentName}`)
     const key = oddsPapiLeague(m.categoryName, m.tournamentName)
-    if (!key) continue
+    const isNext = m.statusId === UPCOMING && m.startTime.startsWith(date) && Date.parse(m.startTime) > now.getTime()
+    if (!key || !isNext || !m.hasOdds) continue
     const league = leagues.get(m.tournamentId) ?? { key, matches: [] }
     league.matches.push(m)
     leagues.set(m.tournamentId, league)
   }
-  // The names are OddsPapi's own. This is the place to look one up before adding it to lib/leagues.ts.
-  console.info(`[daily-job] Leagues OddsPapi has prices for on ${date}: ${[...names].sort().join(' | ')}`)
 
-  const usualDraw = await usualDraws(supabase)
-  const order = [...leagues].sort(
-    ([, a], [, b]) => usualDraw(b.key) - usualDraw(a.key) || b.matches.length - a.matches.length,
+  // Every source has its own names for leagues, so a league we already have is recognised by its matches.
+  const others = await allRows<MatchRow>((from, to) =>
+    supabase
+      .from('draw_matches')
+      .select('*')
+      .eq('match_date', date)
+      .not('league', 'like', ODDSPAPI_KEYS)
+      .order('id')
+      .range(from, to),
   )
+  const isNew = (m: OddsPapiMatch) => {
+    const match = { kickoff: m.startTime, home_team: m.participant1Name, away_team: m.participant2Name }
+    return !others.some((other) => isSameMatch(other, match))
+  }
+  const usualDraw = await usualDraws(supabase)
+  const order = [...leagues]
+    .filter(([, league]) => league.matches.every(isNew))
+    .sort(([, a], [, b]) => usualDraw(b.key) - usualDraw(a.key) || b.matches.length - a.matches.length)
 
   const requests = Math.max(1, Math.ceil(shareOfToday(api, now)) - api.requestsSpent)
-  const affordable = order.slice(0, requests * LEAGUES_PER_REQUEST)
   const added = new Set<string>()
-  const failures: unknown[] = []
-  for (let i = 0; i < affordable.length; i += LEAGUES_PER_REQUEST) {
-    const batch = affordable.slice(i, i + LEAGUES_PER_REQUEST)
+  let lookedUp = 0
+  let problem: unknown = null
+  for (let n = 0; n < requests && n * LEAGUES_PER_REQUEST < order.length; n++) {
+    const batch = order.slice(n * LEAGUES_PER_REQUEST, (n + 1) * LEAGUES_PER_REQUEST)
     try {
       const prices = await api.prices(batch.map(([id]) => id))
       const rows = batch.flatMap(([, league]) =>
@@ -131,15 +143,16 @@ export async function lookUpOddsPapiPrices(
       )
       await savePrices(supabase, rows)
       for (const { league } of rows) added.add(league)
+      lookedUp += batch.length
     } catch (error) {
-      if (error instanceof OddsPapiBlocked) throw error
-      failures.push(error)
       console.error('[daily-job]', error)
+      problem ??= error
+      if (error instanceof OddsPapiBlocked) break
     }
   }
   // Losing a few leagues is no reason to stop. Losing all of them is a real problem.
-  if (failures.length && !added.size) throw failures[0]
-  return { added: added.size, skipped: order.length - affordable.length }
+  if (problem && !added.size) throw problem
+  return { added: added.size, skipped: order.length - lookedUp }
 }
 
 /** True when this match day has been looked up already, or when there are no requests left. */
@@ -147,19 +160,22 @@ async function isDone(supabase: SupabaseClient, api: OddsPapi, date: string): Pr
   return !api.requestsLeft || (await knownMatches(supabase, date, isOddsPapiLeague)).length > 0
 }
 
-/** The average draw chance of a league so far. */
+/** How likely a draw usually is in a league, from the prices we have seen so far. */
 async function usualDraws(supabase: SupabaseClient): Promise<(league: string) => number> {
-  const rows: Array<Pick<MatchRow, 'league' | 'fair_draw'>> = await must(
-    supabase
-      .from('draw_matches')
-      .select('league, fair_draw')
-      .like('league', ODDSPAPI_KEYS)
-      .order('kickoff', { ascending: false })
-      .limit(RECENT_MATCHES),
+  const rows = await allRows<Pick<MatchRow, 'league' | 'fair_draw'>>(
+    (from, to) =>
+      supabase
+        .from('draw_matches')
+        .select('league, fair_draw')
+        .like('league', ODDSPAPI_KEYS)
+        .order('kickoff', { ascending: false })
+        .order('id')
+        .range(from, to),
+    RECENT_MATCHES,
   )
   const totals = new Map<string, { sum: number; matches: number }>()
   for (const { league, fair_draw } of rows) {
-    const total = totals.get(league) ?? { sum: 0, matches: 0 }
+    const total = totals.get(league) ?? { sum: NEW_LEAGUE_DRAW * NEW_LEAGUE_WEIGHT, matches: NEW_LEAGUE_WEIGHT }
     totals.set(league, { sum: total.sum + fair_draw, matches: total.matches + 1 })
   }
   return (league) => {

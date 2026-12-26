@@ -8,7 +8,7 @@ import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
-import { findMatch, haveSameTeams, parseMatches } from '../lib/typed-matches.ts'
+import { findMatch, haveSameTeams, isSameMatch, parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
 const now = new Date('2026-12-26T12:00:00Z')
@@ -228,67 +228,51 @@ test('two sources can write the same teams differently, but other teams never pa
   assert.ok(!same('Everton - Swansea City', 'Swansea City - Everton'), 'home and away the other way round')
 })
 
-test('OddsPapi adds African leagues and a few others, but none that another source already has', () => {
-  const followed = (names: Array<[string, string]>) => names.map(([place, league]) => oddsPapiLeague(place, league))
-  assert.deepEqual(
-    followed([
-      ['Ghana', 'Premier League'],
-      ['Egypt', '2. Division A'],
-      ['Algeria', 'Ligue 2, Group Centre-East'],
-      ['Morocco', 'Botola 2'],
-      ['Tunisia', 'Ligue 2'],
-      ['International Clubs', 'CAF Confederations Cup'],
-      ["Côte d'Ivoire", 'Ligue 1'],
-      ['Türkiye Amateur', '2. Lig, Red Group'],
-      ['Republic of Korea', 'K League 2'],
-      ['Japan', 'J2 League'],
-      ['Mexico', 'Liga de Expansión MX'],
-      ['Thailand', 'Thai League 1'],
-    ]),
-    [
-      'Ghana: Premier League',
-      'Egypt: 2. Division A',
-      'Algeria: Ligue 2, Group Centre-East',
-      'Morocco: Botola 2',
-      'Tunisia: Ligue 2',
-      'Africa: CAF Confederations Cup',
-      'Ivory Coast: Ligue 1',
-      'Turkey: 2. Lig, Red Group',
-      'South Korea: K League 2',
-      'Japan: J2 League',
-      'Mexico: Liga de Expansión MX',
-      'Thailand: Thai League 1',
-    ],
-  )
-  const notFollowed: Array<[string, string]> = [
-    ['Morocco', 'Botola Pro'],
-    ['Tunisia', 'Ligue 1'],
-    ['Nigeria', 'Premier League'],
-    ['Angola', 'Girabola'],
-    ['International Clubs', 'CAF Champions League'],
-    ['International Clubs', 'UEFA Champions League'],
-    ['England', 'Premier League'],
-    ['Argentina', 'Liga Profesional'],
-    ['Japan', 'J1 League'],
-    ['Japan', 'J3 League'],
-    ['Republic of Korea', 'K League 1'],
-    ['Thailand', 'Thai League 2'],
-    ['Türkiye', 'Süper Lig'],
-    ['Ghana', "Women's Premier League"],
-    ['Algeria', 'U21 League'],
-    ['South Africa', 'Diski Challenge'],
-    ['Senegal', 'Championnat U-17'],
-    ['constructor', 'Premier League'],
+test('OddsPapi leagues are followed all over the world, except youth, women, friendlies and simulations', () => {
+  const followed: Array<[string, string, string]> = [
+    ['Ghana', 'Premier League', 'Ghana: Premier League'],
+    ['Algeria', 'Ligue 2, Group Centre-East', 'Algeria: Ligue 2, Group Centre-East'],
+    ["Côte d'Ivoire", 'Ligue 1', 'Ivory Coast: Ligue 1'],
+    ['Türkiye Amateur', '2. Lig, Red Group', 'Turkey: 2. Lig, Red Group'],
+    ['Germany Amateur', 'Regionalliga Nord', 'Germany: Regionalliga Nord'],
+    ['Republic of Korea', 'K League 2', 'South Korea: K League 2'],
+    ['Iran', 'Azadegan League', 'Iran: Azadegan League'],
+    ['Mexico', 'Liga de Expansión MX', 'Mexico: Liga de Expansión MX'],
+    ['International Clubs', 'CAF Confederations Cup', 'International: CAF Confederations Cup'],
   ]
-  assert.deepEqual(followed(notFollowed), notFollowed.map(() => null))
+  for (const [place, league, key] of followed) assert.equal(oddsPapiLeague(place, league), key)
+
+  const leftOut: Array<[string, string]> = [
+    ['Ghana', "Women's Premier League"],
+    ['Germany', 'Frauen-Bundesliga'],
+    ['Algeria', 'U21 League'],
+    ['Senegal', 'Championnat U-17'],
+    ['Spain', 'U19 Division de Honor Juvenil'],
+    ['South Africa', 'Diski Challenge'],
+    ['England', 'Professional Development League'],
+    ['Argentina', 'Reserve League'],
+    ['International Clubs', 'Club Friendly Games'],
+    ['Simulated Reality', 'LaLiga SRL'],
+  ]
+  for (const [place, league] of leftOut) assert.equal(oddsPapiLeague(place, league), null, league)
 })
 
 test('a league from OddsPapi is shown with its country and flag', () => {
   assert.deepEqual(leagueOf('Ghana: Premier League'), { name: 'Premier League', country: 'Ghana', flag: '🇬🇭' })
   assert.deepEqual(leagueOf('Egypt: Cup: Final'), { name: 'Cup: Final', country: 'Egypt', flag: '🇪🇬' })
+  const flags = ['Iran', 'France', 'Germany', 'Serbia', 'Turkey', 'Ivory Coast', 'DR Congo', 'England', 'International', 'Atlantis']
+  assert.equal(flags.map((country) => leagueOf(`${country}: League`).flag).join(' '), '🇮🇷 🇫🇷 🇩🇪 🇷🇸 🇹🇷 🇨🇮 🇨🇩 🏴󠁧󠁢󠁥󠁮󠁧󠁿 🌍 ⚽')
   assert.equal(leagueOf('soccer_epl').country, 'England')
   assert.equal(leagueOf('something_old').name, 'something_old')
   assert.ok(isOddsPapiLeague('Ghana: Premier League') && !isOddsPapiLeague('morocco_botola_pro'))
+})
+
+test('the same match is recognised in two sources, also when the kick-off differs a little', () => {
+  const at = (time: string, home_team: string, away_team: string) => ({ kickoff: `2026-12-27T${time}:00Z`, home_team, away_team })
+  const ours = at('15:00', 'CODM Meknès', 'Maghreb Fes')
+  assert.ok(isSameMatch(ours, at('15:30', 'CODM Meknes', 'Maghreb AS de Fes')))
+  assert.ok(!isSameMatch(ours, at('17:00', 'CODM Meknes', 'Maghreb AS de Fes')))
+  assert.ok(!isSameMatch(ours, at('15:00', 'CODM Meknes', 'Raja Casablanca')))
 })
 
 test('OddsPapi prices are only used when all three can be relied on', () => {

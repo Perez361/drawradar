@@ -12,7 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BsdApi } from './bsd-api'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
-import { db, must, type MatchRow, type PickRow } from './db'
+import { allRows, db, must, type MatchRow, type PickRow } from './db'
 import { learn, predictDraw, type DrawModel } from './draw-model'
 import { isOddsPapiLeague, STARTING_MODEL } from './leagues'
 import { fillInMyScores } from './my-matches'
@@ -23,6 +23,7 @@ import type { MarketUpdate, Settled } from './save-matches'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
 import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
+import { isSameMatch } from './typed-matches'
 
 /** From this hour (UTC) the job prepares tomorrow's picks. Before it, today's. */
 const EVENING_HOUR = 20
@@ -197,21 +198,17 @@ async function learnFromResults(
   const finished = total ?? 0
   if (finished - current.trainedOn < LEARN_EVERY) return { ...current, isNew: false }
 
-  const rows: Array<Pick<MatchRow, 'league' | 'fair_draw' | 'is_draw'>> = []
-  while (rows.length < LEARN_FROM_NEWEST) {
-    // Supabase returns at most 1,000 rows at a time.
-    const page = await must(
+  const rows = await allRows<Pick<MatchRow, 'league' | 'fair_draw' | 'is_draw'>>(
+    (from, to) =>
       supabase
         .from('draw_matches')
         .select('league, fair_draw, is_draw')
         .eq('status', 'finished')
         .order('kickoff', { ascending: false })
         .order('id')
-        .range(rows.length, rows.length + 999),
-    )
-    if (!page.length) break
-    rows.push(...page)
-  }
+        .range(from, to),
+    LEARN_FROM_NEWEST,
+  )
 
   const model = learn(
     STARTING_MODEL,
@@ -234,14 +231,19 @@ async function savePicks(
   cancelled: Set<string>,
   maxFromOddsPapi: number,
 ): Promise<{ total: number; checked: number }> {
-  const matches: MatchRow[] = await must(supabase.from('draw_matches').select('*').eq('match_date', date))
+  const matches = await allRows<MatchRow>((from, to) =>
+    supabase.from('draw_matches').select('*').eq('match_date', date).order('id').range(from, to),
+  )
   const current: PickRow[] = await must(supabase.from('draw_picks').select('*').eq('pick_date', date))
   const byId = new Map(matches.map((m) => [m.id, m]))
   const chance = (m: MatchRow) => predictDraw(model, m.fair_draw, m.league)
+  // A source that was down can add a match later that OddsPapi already gave us. Then its own is kept.
+  const others = matches.filter((m) => !isOddsPapiLeague(m.league))
+  const isDouble = (m: MatchRow) => isOddsPapiLeague(m.league) && others.some((other) => isSameMatch(other, m))
 
   const { picks, dropped } = choosePicks(
     matches
-      .filter((m) => m.status === 'scheduled' && !cancelled.has(m.id))
+      .filter((m) => m.status === 'scheduled' && !cancelled.has(m.id) && !isDouble(m))
       .map((m) => ({ id: m.id, kickoff: m.kickoff, drawChance: chance(m), isCostly: isOddsPapiLeague(m.league) })),
     current.map((p) => ({ id: p.match_id, kickoff: p.kickoff, rank: p.rank, isCostly: isOddsPapiLeague(p.league) })),
     now,

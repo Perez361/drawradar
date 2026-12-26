@@ -2,7 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { BsdApi, BsdMatch } from './bsd-api'
-import { DAY_MS, HOUR_MS, utcDate } from './dates'
+import { DAY_MS, utcDate } from './dates'
 import { must } from './db'
 import { combineBookmakers } from './draw-model'
 import { LEAGUES } from './leagues'
@@ -20,7 +20,7 @@ import {
   type Score,
   type Settled,
 } from './save-matches'
-import { haveSameTeams } from './typed-matches'
+import { isSameMatch } from './typed-matches'
 
 const LEAGUE_BY_ID = new Map(
   Object.entries(LEAGUES).flatMap(([key, league]) => (league.bsdId === undefined ? [] : [[league.bsdId, key] as const])),
@@ -51,7 +51,7 @@ export async function saveBsdResults(supabase: SupabaseClient, api: BsdApi, now:
   const isSame = (ours: OurMatch, theirs: BsdMatch) =>
     isBsdLeague(ours.league)
       ? ours.id === idOf(theirs)
-      : Math.abs(Date.parse(ours.kickoff) - Date.parse(theirs.event_date)) <= HOUR_MS && haveSameTeams(ours, theirs)
+      : isSameMatch(ours, { ...theirs, kickoff: theirs.event_date })
   const scoreOf = (ours: OurMatch): Score | null => {
     const [match, second] = finished.filter((theirs) => isSame(ours, theirs))
     return match && !second ? { home: match.home_score!, away: match.away_score! } : null

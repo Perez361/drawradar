@@ -115,108 +115,72 @@ export const STARTING_MODEL: DrawModel = {
 
 // ─── Leagues from OddsPapi ────────────────────────────────────────────────────
 //
-// OddsPapi has about 2,000 leagues, so they are not listed one by one. In Africa we follow every
-// league it has prices for, and elsewhere only the ones named here. The keys use its own names, which
-// the daily job writes to the log.
+// OddsPapi has about 2,000 leagues from all over the world, so they are not listed one by one. We
+// follow every league that the other two sources do not have. The keys use OddsPapi's own names, as in
+// "Ghana: Premier League".
 
-interface Country {
-  flag: string
-  /** Follow only the leagues that match. */
-  only?: RegExp
-}
+/** Matches that follow other patterns, or that nobody really plays. */
+const LEFT_OUT =
+  /\b(u-?\d\d|under|youth|junior\w*|juvenil|wom[ae]n\w*|ladies|fem[ei]\w*|frauen\w*|reserves?|development|friendl\w*|diski|srl|simulated|virtual|cyber|e-?(soccer|sports))\b/i
 
-/** Nigeria and Angola are missing on purpose. Their leagues come from Bzzoiro. */
-const COUNTRIES: Record<string, Country> = {
-  Algeria: { flag: '🇩🇿' },
-  Benin: { flag: '🇧🇯' },
-  Botswana: { flag: '🇧🇼' },
-  'Burkina Faso': { flag: '🇧🇫' },
-  Burundi: { flag: '🇧🇮' },
-  Cameroon: { flag: '🇨🇲' },
-  Congo: { flag: '🇨🇬' },
-  'DR Congo': { flag: '🇨🇩' },
-  Egypt: { flag: '🇪🇬' },
-  Eswatini: { flag: '🇸🇿' },
-  Ethiopia: { flag: '🇪🇹' },
-  Gabon: { flag: '🇬🇦' },
-  Gambia: { flag: '🇬🇲' },
-  Ghana: { flag: '🇬🇭' },
-  Guinea: { flag: '🇬🇳' },
-  'Ivory Coast': { flag: '🇨🇮' },
-  Kenya: { flag: '🇰🇪' },
-  Lesotho: { flag: '🇱🇸' },
-  Liberia: { flag: '🇱🇷' },
-  Libya: { flag: '🇱🇾' },
-  Madagascar: { flag: '🇲🇬' },
-  Malawi: { flag: '🇲🇼' },
-  Mali: { flag: '🇲🇱' },
-  Mauritania: { flag: '🇲🇷' },
-  Mauritius: { flag: '🇲🇺' },
-  // The first divisions of Morocco and Tunisia come from Bzzoiro, and so does the CAF Champions League.
-  Morocco: { flag: '🇲🇦', only: /\bd?2\b|second/i },
-  Tunisia: { flag: '🇹🇳', only: /\bd?2\b|second/i },
-  Africa: { flag: '🌍', only: /^caf confederations? cup/i },
-  Mozambique: { flag: '🇲🇿' },
-  Namibia: { flag: '🇳🇦' },
-  Rwanda: { flag: '🇷🇼' },
-  Senegal: { flag: '🇸🇳' },
-  'Sierra Leone': { flag: '🇸🇱' },
-  'South Africa': { flag: '🇿🇦' },
-  Sudan: { flag: '🇸🇩' },
-  Tanzania: { flag: '🇹🇿' },
-  Togo: { flag: '🇹🇬' },
-  Uganda: { flag: '🇺🇬' },
-  Zambia: { flag: '🇿🇲' },
-  Zimbabwe: { flag: '🇿🇼' },
-  // Outside Africa
-  Argentina: { flag: '🇦🇷', only: /^(primera (b )?nacional|torneo federal a|copa argentina)/i },
-  Bulgaria: { flag: '🇧🇬', only: /second|vtora|^2\./i },
-  Ecuador: { flag: '🇪🇨', only: /(serie|pro) b\b/i },
-  India: { flag: '🇮🇳', only: /^(i-league|indian football league)$/i },
-  Indonesia: { flag: '🇮🇩', only: /liga 2|championship/i },
-  Iraq: { flag: '🇮🇶', only: /stars league|premier league|super ?league/i },
-  Japan: { flag: '🇯🇵', only: /^j\.? ?(league )?(division )?2/i },
-  Mexico: { flag: '🇲🇽', only: /expansion/i },
-  Panama: { flag: '🇵🇦' },
-  Slovakia: { flag: '🇸🇰', only: /^2\. liga/i },
-  'South Korea': { flag: '🇰🇷', only: /^k[ -]?(league )?[23]/i },
-  Thailand: { flag: '🇹🇭', only: /^thai (premier )?league( 1)?$/i },
-  Turkey: { flag: '🇹🇷', only: /^(tff )?2\. lig/i },
-  Uruguay: { flag: '🇺🇾', only: /segunda|second/i },
-}
-
-/** What OddsPapi may call the same place. */
+/** What OddsPapi may call a place, and what we call it. */
 const ALSO_CALLED: Record<string, string> = {
   'Congo DR': 'DR Congo',
-  'Congo Republic': 'Congo',
   "Cote d'Ivoire": 'Ivory Coast',
-  'International Clubs': 'Africa',
+  'Czech Republic': 'Czechia',
+  'International Clubs': 'International',
   'Republic of Korea': 'South Korea',
   Turkiye: 'Turkey',
-  'Turkiye Amateur': 'Turkey',
 }
-
-/** Youth, women's, reserve and friendly matches follow other patterns. */
-const LEFT_OUT = /\b(u-?\d\d|under|youth|junior|wom[ae]n\w*|ladies|fem[ei]\w*|reserves?|friendl\w*|diski)\b/i
 
 const withoutAccents = (text: string) => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 
-/** The key of one of OddsPapi's leagues, such as "Ghana: Premier League", or null if we do not follow it. */
+/** The key of one of OddsPapi's leagues, or null if it is left out. */
 export function oddsPapiLeague(place: string, league: string): string | null {
-  const plain = withoutAccents(place)
-  const country = ALSO_CALLED[plain] ?? plain
-  const name = withoutAccents(league)
-  const followed = COUNTRIES[country]
-  if (!followed || LEFT_OUT.test(name) || followed.only?.test(name) === false) return null
-  return `${country}: ${league}`
+  // Lower leagues are often listed under names such as "Germany Amateur".
+  const country = withoutAccents(place).replace(/ amateurs?$/i, '')
+  return LEFT_OUT.test(withoutAccents(`${place} ${league}`)) ? null : `${ALSO_CALLED[country] ?? country}: ${league}`
 }
 
 export const isOddsPapiLeague = (key: string) => key.includes(': ')
 /** Finds the same keys in the database. */
 export const ODDSPAPI_KEYS = '%: %'
 
+/** Countries that JavaScript's own list of country names writes differently, with their codes. */
+const CODES: Record<string, string> = {
+  'Bosnia and Herzegovina': 'BA',
+  Congo: 'CG',
+  'DR Congo': 'CD',
+  'Hong Kong': 'HK',
+  'Ivory Coast': 'CI',
+  Macau: 'MO',
+  Myanmar: 'MM',
+  'Northern Ireland': 'GB',
+  Palestine: 'PS',
+  'Trinidad and Tobago': 'TT',
+}
+
+/** The flag of every country, by its English name. */
+function allFlags(): Map<string, string> {
+  const names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' })
+  const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']
+  const codes = letters.flatMap((first) => letters.map((second) => first + second))
+  const flagOf = (code: string) => String.fromCodePoint(...[...code].map((letter) => 0x1f1a5 + letter.charCodeAt(0)))
+  return new Map([
+    // Some old codes still have a name, but no flag.
+    ...codes
+      .filter((code) => names.of(code) && new Intl.Locale(`und-${code}`).region === code)
+      .map((code) => [withoutAccents(names.of(code)!), flagOf(code)] as const),
+    ...Object.entries(CODES).map(([name, code]) => [name, flagOf(code)] as const),
+    ...Object.values(LEAGUES).map((league) => [league.country, league.flag] as const),
+    ['Wales', '🏴󠁧󠁢󠁷󠁬󠁳󠁿'],
+    ['International', '🌍'],
+  ])
+}
+const FLAGS = allFlags()
+
 export function leagueOf(key: string): League {
   if (!isOddsPapiLeague(key)) return LEAGUES[key] ?? { name: key, country: '', flag: '⚽' }
   const [country] = key.split(': ', 1)
-  return { name: key.slice(country.length + 2), country, flag: COUNTRIES[country]?.flag ?? '⚽' }
+  return { name: key.slice(country.length + 2), country, flag: FLAGS.get(country) ?? '⚽' }
 }

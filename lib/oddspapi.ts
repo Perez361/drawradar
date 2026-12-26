@@ -1,6 +1,6 @@
 // OddsPapi client. Docs: https://oddspapi.io/docs
 //
-// The third source, for African and other leagues that the first two do not have.
+// The third source, for all the leagues in the world that the first two do not have.
 //
 // Every request uses up one of the free plan's 250 a month, however much it returns and even if it
 // fails. They reset on the 1st. Only asking how many are left is free.
@@ -9,7 +9,7 @@ import type { BookPrice } from './draw-model'
 
 const BASE_URL = 'https://api.oddspapi.io/v4'
 const FOOTBALL = '10'
-/** A request for prices covers one bookmaker. This one prices nearly every African league. */
+/** A request for prices covers one bookmaker. This one has prices for the most leagues. */
 const BOOKMAKER = '1xbet'
 /** The bet on the result after 90 minutes. Its three outcomes have numbers too. */
 const RESULT_BET = '101'
@@ -21,7 +21,7 @@ const AWAY = '103'
 const PAUSE_MS = 600
 const RETRY_WAIT_MS = 3000
 /** For all requests of a run together, so slow answers can never hold up the day's picks. */
-const MAX_TOTAL_MS = 120_000
+const MAX_TOTAL_MS = 180_000
 
 export const LEAGUES_PER_REQUEST = 5
 export const UPCOMING = 0
