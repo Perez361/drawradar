@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { saveMatches } from './actions'
 import { ask, type Reply } from './ask'
-import { readPicture } from './read-picture'
+import { NoReaderError, readPicture } from './read-picture'
 import { readBooking } from '@/lib/booking-picture'
 import { chanceFromOdds } from '@/lib/draw-model'
 import { MAX_PICKS, MIN_DRAW_CHANCE } from '@/lib/picks'
@@ -77,7 +77,11 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
         )
       } catch (error) {
         console.error('[check]', error)
-        setPictureNote({ ok: false, message: 'No booked matches found. Use the picture SportyBet makes when you share a booking.' })
+        const message =
+          error instanceof NoReaderError
+            ? 'The text reader could not be downloaded. Check your connection and try again.'
+            : 'No booked matches found. Use the picture SportyBet makes when you share a booking.'
+        setPictureNote({ ok: false, message })
       }
     })
 
