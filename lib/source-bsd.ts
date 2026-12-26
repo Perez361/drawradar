@@ -56,7 +56,7 @@ export async function saveBsdResults(supabase: SupabaseClient, api: BsdApi, now:
     const [match, second] = finished.filter((theirs) => isSame(ours, theirs))
     return match && !second ? { home: match.home_score!, away: match.away_score! } : null
   }
-  return saveScores(supabase, Object.keys(LEAGUES), scoreOf, now, isBsdLeague)
+  return saveScores(supabase, Object.keys(LEAGUES), scoreOf, now, (ours) => isBsdLeague(ours.league))
 }
 
 export async function lookUpBsdPrices(

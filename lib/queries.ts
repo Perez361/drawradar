@@ -3,7 +3,7 @@
 import { addDays, utcDate } from './dates'
 import { db, must, type MatchRow, type MyMatchRow, type PickRow, type RunRow, type TierRecord } from './db'
 import type { DrawModel } from './draw-model'
-import { STARTING_MODEL } from './leagues'
+import { ODDSPAPI_KEYS, STARTING_MODEL } from './leagues'
 import { MIN_DRAW_CHANCE } from './picks'
 
 export async function getDay(date: string): Promise<{ picks: PickRow[]; matchesChecked: number }> {
@@ -26,10 +26,17 @@ export async function getTrackRecord(): Promise<TierRecord[]> {
   return must(db().from('draw_track_record').select('*').order('tier'))
 }
 
-/** How often any match we looked up ended in a draw. This is what the picks have to beat. */
+/**
+ * How often any match we looked up ended in a draw. This is what the picks have to beat. OddsPapi's
+ * leagues do not count, because there we only know the results of the picks themselves.
+ */
 export async function getAverageMatch(): Promise<{ finished: number; draws: number }> {
   const count = async (onlyDraws: boolean) => {
-    let query = db().from('draw_matches').select('id', { count: 'exact', head: true }).eq('status', 'finished')
+    let query = db()
+      .from('draw_matches')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'finished')
+      .not('league', 'like', ODDSPAPI_KEYS)
     if (onlyDraws) query = query.eq('is_draw', true)
     return (await query).count ?? 0
   }

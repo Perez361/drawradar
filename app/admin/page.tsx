@@ -26,7 +26,10 @@ const GREEN = '#00ff87'
 const RED = '#f87171'
 const AMBER = '#f59e0b'
 const LABELS = { Worked: GREEN, 'Worked, with a problem': AMBER, Failed: RED, 'Not finished': AMBER }
-const WITHOUT: Record<string, string> = { BSD_API_TOKEN: 'African and other extra leagues are left out. ' }
+const WITHOUT: Record<string, string> = {
+  BSD_API_TOKEN: 'Morocco, Tunisia and other extra leagues are left out. ',
+  ODDSPAPI_KEY: 'Ghana, Algeria and other African leagues are left out. ',
+}
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const button = { background: 'rgba(0,255,135,0.1)', color: GREEN, border: '1px solid rgba(0,255,135,0.3)' }
 
@@ -126,10 +129,10 @@ export default function AdminPage() {
             <section className="rounded-xl p-6" style={card}>
               <h2 className="font-semibold mb-1">Update picks</h2>
               <p className="text-sm mb-4" style={{ color: 'var(--radar-muted)' }}>
-                This runs by itself every night and every morning. Running it by hand uses some of your monthly Odds API credits.
+                This runs by itself every night and every morning. Running it by hand uses some of your monthly Odds API credits and OddsPapi requests.
               </p>
               <button onClick={run} disabled={running} className="px-5 py-2 rounded text-sm font-medium disabled:opacity-50" style={button}>
-                {running ? 'Updating… (up to a minute)' : 'Run update now'}
+                {running ? 'Updating… (up to two minutes)' : 'Run update now'}
               </button>
               <p className="text-sm mt-4">
                 Picks saved: {status.picksToday} for today, {status.picksTomorrow} for tomorrow.{' '}

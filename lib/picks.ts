@@ -14,12 +14,15 @@ export interface Candidate {
   id: string
   kickoff: string
   drawChance: number
+  /** True when its result will cost a request. */
+  isCostly?: boolean
 }
 
 export interface CurrentPick {
   id: string
   kickoff: string
   rank: number
+  isCostly?: boolean
 }
 
 export interface Choice {
@@ -33,8 +36,15 @@ export interface Choice {
  *
  * Once a picked match kicks off, that pick and its rank are locked. This keeps the track
  * record honest, because a pick can never be swapped after its match has started.
+ *
+ * At most `maxCostly` of them are costly, so that every pick can get its result.
  */
-export function choosePicks(candidates: Candidate[], current: CurrentPick[], now: Date): Choice {
+export function choosePicks(
+  candidates: Candidate[],
+  current: CurrentPick[],
+  now: Date,
+  maxCostly = MAX_PICKS,
+): Choice {
   const started = (kickoff: string) => new Date(kickoff).getTime() <= now.getTime()
 
   const locked = current.filter((p) => started(p.kickoff))
@@ -42,10 +52,12 @@ export function choosePicks(candidates: Candidate[], current: CurrentPick[], now
   const takenRanks = new Set(locked.map((p) => p.rank))
 
   const openRanks = Array.from({ length: MAX_PICKS }, (_, i) => i + 1).filter((r) => !takenRanks.has(r))
-  const best = candidates
+  const likeliest = candidates
     .filter((c) => !started(c.kickoff) && !lockedIds.has(c.id) && c.drawChance >= MIN_DRAW_CHANCE)
     .sort((a, b) => b.drawChance - a.drawChance || a.id.localeCompare(b.id))
-    .slice(0, openRanks.length)
+  const costlyLeft = Math.max(0, maxCostly - locked.filter((p) => p.isCostly).length)
+  const tooCostly = new Set(likeliest.filter((c) => c.isCostly).slice(costlyLeft))
+  const best = likeliest.filter((c) => !tooCostly.has(c)).slice(0, openRanks.length)
 
   const picks = best.map((c, i) => ({ id: c.id, rank: openRanks[i] }))
   const kept = new Set([...lockedIds, ...picks.map((p) => p.id)])

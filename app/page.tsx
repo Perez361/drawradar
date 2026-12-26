@@ -157,7 +157,7 @@ function Notice({ title, text }: { title: string; text: string }) {
 
 function HowItWorks() {
   const steps = [
-    `We collect prices from many bookmakers for up to ${Object.keys(LEAGUES).length} leagues.`,
+    `We collect bookmakers’ prices for ${Object.keys(LEAGUES).length} leagues, plus the African leagues with the most draws.`,
     'We remove the bookmakers’ profit margin to find the real chance of a draw.',
     'We correct that with what past results have taught us, including leagues that draw more than their odds say.',
     'The 10 most likely draws become the Top 10. The best of those make the Best 5 and Best 3.',

@@ -1,4 +1,4 @@
-// Saving prices and results. Both sources use this, so a match is treated the same way
+// Saving prices and results. All sources use this, so a match is treated the same way
 // wherever it comes from.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -10,7 +10,7 @@ import type { MarketPrice } from './draw-model'
 export const MATCH_MS = 2.25 * HOUR_MS
 /** A pick with no result after this long was postponed or cancelled. */
 const GIVE_UP_MS = 30 * HOUR_MS
-/** Ignore a match unless at least this many bookmakers price it. */
+/** Ignore a match unless this many bookmakers price it. OddsPapi is the exception, with one at a time. */
 export const MIN_BOOKMAKERS = 3
 
 export interface Score {
@@ -62,14 +62,14 @@ export type OurMatch = Pick<MatchRow, 'id' | 'league' | 'kickoff' | 'home_team' 
 
 /**
  * Saves the final scores of these leagues' picks, and of their other matches for the model to learn
- * from. A pick without a score is given up after a while, but only if the source is sure to know it.
+ * from. A pick without a score is given up after a while, but only if the source would have known it.
  */
 export async function saveScores(
   supabase: SupabaseClient,
   leagues: string[],
   scoreOf: (match: OurMatch) => Score | null,
   now: Date,
-  isSureToKnow: (league: string) => boolean = () => true,
+  wouldKnow: (match: OurMatch) => boolean = () => true,
 ): Promise<Settled> {
   const over = new Date(now.getTime() - MATCH_MS).toISOString()
 
@@ -79,8 +79,9 @@ export async function saveScores(
   let settled = 0
   let draws = 0
   for (const pick of picks) {
-    const score = scoreOf({ ...pick, id: pick.match_id })
-    const isGivenUp = now.getTime() - Date.parse(pick.kickoff) > GIVE_UP_MS && isSureToKnow(pick.league)
+    const match = { ...pick, id: pick.match_id }
+    const score = scoreOf(match)
+    const isGivenUp = now.getTime() - Date.parse(pick.kickoff) > GIVE_UP_MS && wouldKnow(match)
     if (!score && !isGivenUp) continue
     const isDraw = score !== null && score.home === score.away
     await must(

@@ -3,10 +3,11 @@
 // They have their own table and their own record. The model does not learn from them, because
 // one bookmaker's odds and a score typed by hand are less reliable than what the job collects.
 
-import type { BsdApi } from './bsd-api'
+import type { BsdApi, BsdMatch } from './bsd-api'
 import { addDays, utcDate } from './dates'
-import { db, must, type MyMatchRow } from './db'
+import { db, must, type MatchRow, type MyMatchRow } from './db'
 import { chanceFromOdds } from './draw-model'
+import { ODDSPAPI_KEYS } from './leagues'
 import { getCurrentModel } from './queries'
 import type { Score } from './save-matches'
 import { findMatch, type TypedMatch } from './typed-matches'
@@ -56,11 +57,14 @@ export async function removeMyMatch(id: number): Promise<void> {
   await must(db().from('draw_my_matches').delete().eq('id', id).select('id'))
 }
 
+type RealMatch = Pick<BsdMatch, 'home_team' | 'away_team' | 'event_date' | 'status' | 'home_score' | 'away_score'>
+
 /**
- * Fills in the scores of saved matches from leagues that Bzzoiro has, and returns how many. That
- * includes every league of The Odds API. The owner types in the rest.
+ * Fills in the scores of saved matches, and returns how many. Bzzoiro knows its own leagues and those
+ * of The Odds API. From OddsPapi's leagues we only have the results of our own picks, because each one
+ * costs a request. The owner types in the rest.
  */
-export async function fillInMyScores(api: BsdApi, now: Date): Promise<number> {
+export async function fillInMyScores(bsd: BsdApi | null, now: Date): Promise<number> {
   const today = utcDate(now)
   const waiting: MyMatchRow[] = await must(
     db()
@@ -73,13 +77,28 @@ export async function fillInMyScores(api: BsdApi, now: Date): Promise<number> {
   )
   if (!waiting.length) return 0
 
-  const matches = await api.matches(addDays(waiting[0].match_date, -1), today)
+  const fromBsd: RealMatch[] = bsd ? await bsd.matches(addDays(waiting[0].match_date, -1), today) : []
+  const fromOddsPapi = new Map<string, RealMatch[]>()
   let filledIn = 0
   for (const m of waiting) {
-    const real = findMatch(m, matches)
+    const day = m.match_date
+    if (!fromOddsPapi.has(day)) fromOddsPapi.set(day, await oddsPapiMatchesAround(day))
+    const real = findMatch(m, fromBsd) ?? findMatch(m, fromOddsPapi.get(day)!)
     if (real?.status !== 'finished' || real.home_score === null || real.away_score === null) continue
     await saveMyScore(m.id, { home: real.home_score, away: real.away_score })
     filledIn++
   }
   return filledIn
+}
+
+async function oddsPapiMatchesAround(date: string): Promise<RealMatch[]> {
+  const rows: MatchRow[] = await must(
+    db()
+      .from('draw_matches')
+      .select('*')
+      .like('league', ODDSPAPI_KEYS)
+      .gte('match_date', addDays(date, -1))
+      .lte('match_date', addDays(date, 1)),
+  )
+  return rows.map((m) => ({ ...m, event_date: m.kickoff, home_score: m.home_goals, away_score: m.away_goals }))
 }

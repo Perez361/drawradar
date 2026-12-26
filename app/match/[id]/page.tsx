@@ -58,7 +58,9 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         <div className="rounded-xl p-6 mb-6" style={card}>
           <h2 className="font-semibold mb-1">What the bookmakers say</h2>
           <p className="text-sm mb-4" style={{ color: 'var(--radar-muted)' }}>
-            Middle price of {match.books} bookmakers, with their profit margin removed.
+            {match.books === 1
+              ? 'Price of one bookmaker, with its profit margin removed.'
+              : `Middle price of ${match.books} bookmakers, with their profit margin removed.`}
           </p>
           {market.map((m) => (
             <div key={m.label} className="mb-4">

@@ -35,7 +35,7 @@ export default function PickCard({ pick, now }: { pick: PickRow; now: number }) 
       </span>
 
       <div className="flex-1 min-w-0">
-        <p className="text-xs mb-1 truncate" style={{ color: 'var(--radar-muted)' }}>
+        <p className="text-xs mb-1" style={{ color: 'var(--radar-muted)' }}>
           {clock(pick.kickoff)} UTC · {league.flag} {league.name}, {league.country}
         </p>
         <p className="font-semibold text-sm sm:text-base">

@@ -45,7 +45,7 @@ export default async function MyMatches() {
             <RecordTile title={`Rated ${100 * MIN_DRAW_CHANCE}% or higher`} record={data.record.strong} />
           </div>
           <p className="text-sm mb-4" style={{ color: '#a8b3c2' }}>
-            Every night we fill in the scores from the leagues we follow. Please type in the others.
+            Every night we fill in the scores we can find. Please type in the others.
           </p>
           {list.slice(0, DAYS_OPEN).map(([date, matches]) => <Day key={date} date={date} matches={matches} />)}
           {list.length > DAYS_OPEN && (

@@ -7,20 +7,22 @@
 //   4. Save the matches most likely to end in a draw.
 //
 // Every step can safely be repeated, so if one run fails, the next one catches up. Matches come
-// from two separate sources, and if one of them fails the other still works.
+// from three separate sources, and if one of them fails the others still work.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BsdApi } from './bsd-api'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { db, must, type MatchRow, type PickRow } from './db'
 import { learn, predictDraw, type DrawModel } from './draw-model'
-import { STARTING_MODEL } from './leagues'
+import { isOddsPapiLeague, STARTING_MODEL } from './leagues'
 import { fillInMyScores } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
+import { OddsPapi } from './oddspapi'
 import { choosePicks } from './picks'
 import type { MarketUpdate, Settled } from './save-matches'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
+import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
 
 /** From this hour (UTC) the job prepares tomorrow's picks. Before it, today's. */
 const EVENING_HOUR = 20
@@ -45,6 +47,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
   const supabase = db()
   const oddsApi = process.env.ODDS_API_KEY ? new OddsApi(process.env.ODDS_API_KEY) : null
   const bsd = process.env.BSD_API_TOKEN ? new BsdApi(process.env.BSD_API_TOKEN) : null
+  const oddsPapi = process.env.ODDSPAPI_KEY ? new OddsPapi(process.env.ODDSPAPI_KEY) : null
   if (!oddsApi && !bsd) throw new Error('ODDS_API_KEY is not set.')
 
   const [last] = await must(
@@ -89,8 +92,9 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       }
     }
 
-    // This request is free, and its reply also says how many credits are left.
+    // These two requests are free. The first reply also says how many credits are left.
     const leagues = oddsApi ? await attempt(oddsApi, [], () => oddsApi.activeLeagues()) : []
+    if (oddsPapi) await attempt(oddsPapi, undefined, () => oddsPapi.readLimit())
     const budget = runBudget(oddsApi?.creditsLeft ?? null, now)
     const canSpend = (credits: number) =>
       oddsApi !== null &&
@@ -101,12 +105,14 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     // Bzzoiro goes first, because its results are free for all leagues.
     const a = bsd ? await attempt(bsd, nothing, () => saveBsdResults(supabase, bsd, now)) : nothing
     const b = oddsApi ? await attempt(oddsApi, nothing, () => saveOddsApiResults(supabase, oddsApi, canSpend, now)) : nothing
-    const settled = a.settled + b.settled
-    if (settled) notes.push(`Results saved: ${a.draws + b.draws} of ${count(settled, 'pick')} ended in a draw.`)
+    const c = oddsPapi ? await attempt(oddsPapi, nothing, () => saveOddsPapiResults(supabase, oddsPapi, date, now)) : nothing
+    const settled = a.settled + b.settled + c.settled
+    const draws = a.draws + b.draws + c.draws
+    if (settled) notes.push(`Results saved: ${draws} of ${count(settled, 'pick')} ended in a draw.`)
     await forgetOldMatches(supabase, now)
 
     // This counts as a step of its own, so if it fails the picks still go ahead.
-    const filledIn = bsd && !problems.has(bsd) ? await attempt({}, 0, () => fillInMyScores(bsd, now)) : 0
+    const filledIn = await attempt({}, 0, () => fillInMyScores(bsd && !problems.has(bsd) ? bsd : null, now))
     if (filledIn) notes.push(`Filled in the score of ${count(filledIn, 'saved match', 'saved matches')}.`)
 
     const { model, version, trainedOn, isNew } = await learnFromResults(supabase)
@@ -129,13 +135,20 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
           : `Skipped ${count(skipped, 'league')} to save credits.`,
       )
     }
+    if (oddsPapi) {
+      const extra = await attempt(oddsPapi, null, () => lookUpOddsPapiPrices(supabase, oddsPapi, date, now))
+      const skippedToo = extra?.skipped ? ` and skipped ${extra.skipped}` : ''
+      if (extra) notes.push(`Added ${count(extra.added, 'league')} from OddsPapi${skippedToo}.`)
+      if (oddsPapi.requestsLeft === 0) notes.push('No OddsPapi requests are left this month. They reset on the 1st.')
+      else if (oddsPapi.requestsSpent) notes.push(`${oddsPapi.requestsLeft} OddsPapi requests are left this month.`)
+    }
 
     const cancelled = new Set(markets.flatMap((m) => [...m.cancelled]))
-    const picks = await savePicks(supabase, date, model, version, now, cancelled)
+    const picks = await savePicks(supabase, date, model, version, now, cancelled, affordablePicks(oddsPapi, now))
     notes.push(`${count(picks.total, 'pick')} for ${date}, chosen from ${count(picks.checked, 'match', 'matches')}.`)
     for (const problem of new Set(problems.values())) notes.push(`Problem: ${problem}`)
 
-    const someSourceWorked = [oddsApi, bsd].some((source) => source && !problems.has(source))
+    const someSourceWorked = [oddsApi, bsd, oddsPapi].some((source) => source && !problems.has(source))
     return await finish({ ok: someSourceWorked, message: notes.join(' '), date, picks: picks.total })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
@@ -219,6 +232,7 @@ async function savePicks(
   version: number,
   now: Date,
   cancelled: Set<string>,
+  maxFromOddsPapi: number,
 ): Promise<{ total: number; checked: number }> {
   const matches: MatchRow[] = await must(supabase.from('draw_matches').select('*').eq('match_date', date))
   const current: PickRow[] = await must(supabase.from('draw_picks').select('*').eq('pick_date', date))
@@ -228,9 +242,10 @@ async function savePicks(
   const { picks, dropped } = choosePicks(
     matches
       .filter((m) => m.status === 'scheduled' && !cancelled.has(m.id))
-      .map((m) => ({ id: m.id, kickoff: m.kickoff, drawChance: chance(m) })),
-    current.map((p) => ({ id: p.match_id, kickoff: p.kickoff, rank: p.rank })),
+      .map((m) => ({ id: m.id, kickoff: m.kickoff, drawChance: chance(m), isCostly: isOddsPapiLeague(m.league) })),
+    current.map((p) => ({ id: p.match_id, kickoff: p.kickoff, rank: p.rank, isCostly: isOddsPapiLeague(p.league) })),
     now,
+    maxFromOddsPapi,
   )
 
   // Save first and remove second, so a failure in between can never lose the day's picks.

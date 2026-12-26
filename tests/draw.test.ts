@@ -4,8 +4,10 @@ import { test } from 'node:test'
 import { readBooking } from '../lib/booking-picture.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
+import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
-import { choosePicks, type Candidate } from '../lib/picks.ts'
+import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
+import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
 import { findMatch, haveSameTeams, parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
@@ -59,6 +61,19 @@ test('a pick is locked once its match has started, others can still be replaced'
   assert.ok(!choice.picks.some((p) => p.rank === 1), 'rank 1 belongs to the locked pick')
   assert.ok(!choice.picks.some((p) => p.id === 'late'), 'a match that has started is never picked')
   assert.deepEqual(choice.dropped, ['weaker'])
+})
+
+test('there are never more costly picks than allowed, and the ones already playing count too', () => {
+  const costly = (id: string, chance: number, kickoff?: string) => ({ ...match(id, chance, kickoff), isCostly: true })
+  const all = [costly('a', 0.4), costly('b', 0.39), costly('c', 0.38), match('d', 0.3), match('e', 0.29)]
+  const chosen = (max?: number, current: CurrentPick[] = []) => choosePicks(all, current, now, max).picks.map((p) => p.id)
+
+  assert.deepEqual(chosen(), ['a', 'b', 'c', 'd', 'e'])
+  assert.deepEqual(chosen(2), ['a', 'b', 'd', 'e'], 'the best ones stay')
+  assert.deepEqual(chosen(0), ['d', 'e'])
+  const playing = { id: 'x', kickoff: '2026-12-26T11:00:00Z', rank: 1, isCostly: true }
+  assert.deepEqual(chosen(2, [playing]), ['a', 'd', 'e'])
+  assert.deepEqual(chosen(1, [playing]), ['d', 'e'])
 })
 
 test('scores and prices are read by team name, not by position', () => {
@@ -211,4 +226,100 @@ test('two sources can write the same teams differently, but other teams never pa
   assert.ok(same('Wolverhampton Wanderers - Brighton', 'Wolverhampton - Brighton & Hove Albion'), 'each team in its own way')
   assert.ok(!same('Manchester United - Everton', 'Manchester City - Everton'))
   assert.ok(!same('Everton - Swansea City', 'Swansea City - Everton'), 'home and away the other way round')
+})
+
+test('OddsPapi adds African leagues and a few others, but none that another source already has', () => {
+  const followed = (names: Array<[string, string]>) => names.map(([place, league]) => oddsPapiLeague(place, league))
+  assert.deepEqual(
+    followed([
+      ['Ghana', 'Premier League'],
+      ['Egypt', '2. Division A'],
+      ['Algeria', 'Ligue 2, Group Centre-East'],
+      ['Morocco', 'Botola 2'],
+      ['Tunisia', 'Ligue 2'],
+      ['International Clubs', 'CAF Confederations Cup'],
+      ["Côte d'Ivoire", 'Ligue 1'],
+      ['Türkiye Amateur', '2. Lig, Red Group'],
+      ['Republic of Korea', 'K League 2'],
+      ['Japan', 'J2 League'],
+      ['Mexico', 'Liga de Expansión MX'],
+      ['Thailand', 'Thai League 1'],
+    ]),
+    [
+      'Ghana: Premier League',
+      'Egypt: 2. Division A',
+      'Algeria: Ligue 2, Group Centre-East',
+      'Morocco: Botola 2',
+      'Tunisia: Ligue 2',
+      'Africa: CAF Confederations Cup',
+      'Ivory Coast: Ligue 1',
+      'Turkey: 2. Lig, Red Group',
+      'South Korea: K League 2',
+      'Japan: J2 League',
+      'Mexico: Liga de Expansión MX',
+      'Thailand: Thai League 1',
+    ],
+  )
+  const notFollowed: Array<[string, string]> = [
+    ['Morocco', 'Botola Pro'],
+    ['Tunisia', 'Ligue 1'],
+    ['Nigeria', 'Premier League'],
+    ['Angola', 'Girabola'],
+    ['International Clubs', 'CAF Champions League'],
+    ['International Clubs', 'UEFA Champions League'],
+    ['England', 'Premier League'],
+    ['Argentina', 'Liga Profesional'],
+    ['Japan', 'J1 League'],
+    ['Japan', 'J3 League'],
+    ['Republic of Korea', 'K League 1'],
+    ['Thailand', 'Thai League 2'],
+    ['Türkiye', 'Süper Lig'],
+    ['Ghana', "Women's Premier League"],
+    ['Algeria', 'U21 League'],
+    ['South Africa', 'Diski Challenge'],
+    ['Senegal', 'Championnat U-17'],
+    ['constructor', 'Premier League'],
+  ]
+  assert.deepEqual(followed(notFollowed), notFollowed.map(() => null))
+})
+
+test('a league from OddsPapi is shown with its country and flag', () => {
+  assert.deepEqual(leagueOf('Ghana: Premier League'), { name: 'Premier League', country: 'Ghana', flag: '🇬🇭' })
+  assert.deepEqual(leagueOf('Egypt: Cup: Final'), { name: 'Cup: Final', country: 'Egypt', flag: '🇪🇬' })
+  assert.equal(leagueOf('soccer_epl').country, 'England')
+  assert.equal(leagueOf('something_old').name, 'something_old')
+  assert.ok(isOddsPapiLeague('Ghana: Premier League') && !isOddsPapiLeague('morocco_botola_pro'))
+})
+
+test('OddsPapi prices are only used when all three can be relied on', () => {
+  const at = (price: number, active = true) => ({ players: { '0': { active, price } } })
+  const match = (book: object = {}, bet: object = {}, draw = at(2.8)): OddsPapiPrices => ({
+    fixtureId: 'id1',
+    bookmakerOdds: {
+      '1xbet': {
+        bookmakerIsActive: true,
+        suspended: false,
+        markets: { '101': { marketActive: true, outcomes: { '103': at(3.4), '101': at(2.3), '102': draw }, ...bet } },
+        ...book,
+      },
+    },
+  })
+  assert.deepEqual(readPrices(match()), { home: 2.3, draw: 2.8, away: 3.4 })
+  assert.equal(readPrices(match({ suspended: true })), null)
+  assert.equal(readPrices(match({ bookmakerIsActive: false })), null)
+  assert.equal(readPrices(match({ markets: {} })), null)
+  assert.equal(readPrices(match({}, { marketActive: false })), null)
+  assert.equal(readPrices(match({}, {}, at(2.8, false))), null)
+  assert.equal(readPrices(match({}, { outcomes: { '101': at(2.3), '103': at(3.4) } })), null)
+  assert.equal(readPrices({ fixtureId: 'id1' }), null)
+})
+
+test('OddsPapi scores count after 90 minutes, not after extra time', () => {
+  const goals = (home: number, away: number) => ({ participant1Score: home, participant2Score: away })
+  const periods = { p1: goals(0, 1), fulltime: goals(1, 1), result: goals(2, 1) }
+  assert.deepEqual(readScore({ scores: { periods } }), { home: 1, away: 1 })
+  assert.deepEqual(readScore({ scores: periods }), { home: 1, away: 1 })
+  assert.deepEqual(readScore({ scores: { periods: { result: goals(0, 0) } } }), { home: 0, away: 0 })
+  assert.equal(readScore({ scores: { periods: { p1: goals(0, 1) } } }), null)
+  assert.equal(readScore({ scores: {} }), null)
 })
