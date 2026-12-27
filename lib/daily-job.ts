@@ -4,7 +4,7 @@
 //   1. Save the results of earlier picks, and of matches the owner saved on /check.
 //   2. Learn from every finished match.
 //   3. Look up bookmaker prices for the next match day.
-//   4. Save the matches most likely to end in a draw.
+//   4. Save the matches most likely to end in a draw, and a correct score for the best 3.
 //
 // Every step can safely be repeated, so if one run fails, the next one catches up. Matches come
 // from three separate sources and scores from two more, and if one of them fails the others still work.
@@ -17,12 +17,13 @@ import { learn, predictDraw, type DrawModel } from './draw-model'
 import { GoalApi } from './goal-api'
 import { isCompleteKey } from './keys'
 import { KickoffApi } from './kickoff-api'
-import { isOddsPapiLeague, STARTING_MODEL } from './leagues'
+import { isOddsPapiLeague, STARTING_MODEL, usualGoals } from './leagues'
 import { bsdScores, fillInMyScores, oddsPapiScores, type MatchesOn } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { OddsPapi } from './oddspapi'
 import { choosePicks } from './picks'
 import type { MarketUpdate, Settled } from './save-matches'
+import { goalsPerMatch, TIPPED_PICKS, tipScore, type ScoreTip } from './score-tip'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
 import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
@@ -283,6 +284,8 @@ async function savePicks(
 
   // Save first and remove second, so a failure in between can never lose the day's picks.
   if (picks.length) {
+    const best = picks.filter(({ rank }) => rank <= TIPPED_PICKS).map(({ id }) => byId.get(id)!)
+    const tips = await tipScores(supabase, best, chance)
     const rows = picks.map(({ id, rank }) => {
       const m = byId.get(id)!
       return {
@@ -296,6 +299,8 @@ async function savePicks(
         draw_odds: m.draw_odds,
         draw_chance: chance(m),
         model_version: version,
+        tip_goals: tips.get(id)?.goals ?? null,
+        tip_chance: tips.get(id)?.chance ?? null,
       }
     })
     await must(supabase.from('draw_picks').upsert(rows).select('match_id'))
@@ -305,4 +310,27 @@ async function savePicks(
   }
   const total = new Set([...current.map((p) => p.match_id).filter((id) => !dropped.includes(id)), ...picks.map((p) => p.id)]).size
   return { total, checked: matches.length }
+}
+
+/** A correct score for each match, by its id. Leagues with few goals get 0-0, and all others 1-1. */
+async function tipScores(
+  supabase: SupabaseClient,
+  matches: MatchRow[],
+  drawChance: (match: MatchRow) => number,
+): Promise<Map<string, ScoreTip>> {
+  const finished = await allRows<Pick<MatchRow, 'league' | 'home_goals' | 'away_goals'>>((from, to) =>
+    supabase
+      .from('draw_matches')
+      .select('league, home_goals, away_goals')
+      .in('league', [...new Set(matches.map((m) => m.league))])
+      .eq('status', 'finished')
+      .order('id')
+      .range(from, to),
+  )
+  return new Map(
+    matches.map((match) => {
+      const results = finished.filter((m) => m.league === match.league).map((m) => m.home_goals! + m.away_goals!)
+      return [match.id, tipScore(drawChance(match), goalsPerMatch(usualGoals(match.league), results))]
+    }),
+  )
 }

@@ -7,19 +7,20 @@ import { isDate, longDate } from '@/lib/dates'
 import type { PickRow } from '@/lib/db'
 import { leagueOf } from '@/lib/leagues'
 import { TIERS } from '@/lib/picks'
-import { getAverageMatch, getHistory, getModelInfo, getTrackRecord, type HistoryDay } from '@/lib/queries'
+import { getAverageMatch, getHistory, getModelInfo, getTipRecord, getTrackRecord, type HistoryDay } from '@/lib/queries'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Track record — DrawRadar' }
 
 async function load(before?: string) {
-  const [record, average, model, history] = await Promise.all([
+  const [record, tips, average, model, history] = await Promise.all([
     getTrackRecord(),
+    getTipRecord(),
     getAverageMatch(),
     getModelInfo(),
     getHistory(before && isDate(before) ? before : undefined),
   ])
-  return { record, average, model, history }
+  return { record, tips, average, model, history }
 }
 
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<{ before?: string }> }) {
@@ -47,13 +48,15 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   )
 }
 
-function Record({ record, average, model, history }: Awaited<ReturnType<typeof load>>) {
+function Record({ record, tips, average, model, history }: Awaited<ReturnType<typeof load>>) {
   const best3 = record.find((r) => r.tier === 3)
   const facts = [
     average.finished > 0 &&
       `Of all ${average.finished.toLocaleString('en-GB')} finished matches we checked, ${Math.round((100 * average.draws) / average.finished)}% were draws. That is the number our picks have to beat.`,
     best3 && best3.days > 0 &&
       `At least one of the Best 3 was a draw on ${best3.days_with_draw} of ${best3.days} days.`,
+    tips.settled > 0 &&
+      `Correct score of the Best 3: ${tips.right} of ${tips.settled} were right. About 1 in 6 is what we expect.`,
     ...record.map((r) => `${TIER_NAMES[r.tier]}: we expected ${Math.round(100 * r.expected)}% draws and got ${Math.round((100 * r.draws) / r.settled)}%.`),
     model
       ? `The model has learned from ${model.trained_on.toLocaleString('en-GB')} finished matches of its own so far, on top of its starting data.`
@@ -116,6 +119,12 @@ function Row({ pick }: { pick: PickRow }) {
         <span className="w-7 tabular-nums" style={{ color: 'var(--radar-muted)' }}>#{pick.rank}</span>
         <span className="flex-1 min-w-0">
           <span title={`${league.name}, ${league.country}`}>{league.flag}</span> {pick.home_team} vs {pick.away_team}
+          {pick.tip_goals != null && (
+            <span className="block text-xs" style={{ color: pick.tip_right ? '#00ff87' : 'var(--radar-muted)' }}>
+              Correct score {pick.tip_goals}–{pick.tip_goals}
+              {pick.tip_right == null ? '' : pick.tip_right ? ' ✓' : ' ✗'}
+            </span>
+          )}
         </span>
         <span className="tabular-nums" style={{ color: 'var(--radar-muted)' }}>{Math.round(pick.draw_chance * 100)}%</span>
         <span className="w-20 text-right font-semibold tabular-nums" style={{ color }}>{text}</span>

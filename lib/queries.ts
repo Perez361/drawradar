@@ -26,6 +26,18 @@ export async function getTrackRecord(): Promise<TierRecord[]> {
   return must(db().from('draw_track_record').select('*').order('tier'))
 }
 
+/** How many of the correct score tips were right. */
+export async function getTipRecord(): Promise<{ settled: number; right: number }> {
+  const count = async (onlyRight: boolean) => {
+    const query = db().from('draw_picks').select('match_id', { count: 'exact', head: true })
+    const { count: found, error } = await (onlyRight ? query.is('tip_right', true) : query.not('tip_right', 'is', null))
+    if (error) throw new Error(`Database error: ${error.message}`)
+    return found ?? 0
+  }
+  const [settled, right] = await Promise.all([count(false), count(true)])
+  return { settled, right }
+}
+
 /** How often any match we looked up ended in a draw. This is what the picks have to beat. */
 export async function getAverageMatch(): Promise<{ finished: number; draws: number }> {
   const count = async (onlyDraws: boolean) => {

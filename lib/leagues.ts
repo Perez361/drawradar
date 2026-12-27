@@ -9,6 +9,8 @@
 //                credits are short, leagues with a higher number are looked up first.
 // shift, weight  How the league's draws compared with its odds from 2005 to 2026. This is the
 //                model's starting point, and new results keep adjusting it.
+// goals          Goals per match since 2024, where they are clearly fewer than usual. This decides
+//                whether the correct score tip is 0-0 or 1-1.
 //
 // To add a league, add one line (leave out shift and weight). The keys are listed at
 // https://the-odds-api.com/sports-odds-data/sports-apis.html and the ids at
@@ -28,6 +30,7 @@ export interface League {
   usualDraw?: number
   shift?: number
   weight?: number
+  goals?: number
 }
 
 export const LEAGUES: Record<string, League> = {
@@ -60,7 +63,7 @@ export const LEAGUES: Record<string, League> = {
   soccer_finland_veikkausliiga: { name: 'Veikkausliiga', country: 'Finland', flag: '🇫🇮', usualDraw: 0.259, shift: -0.024, weight: 747 },
   soccer_poland_ekstraklasa: { name: 'Ekstraklasa', country: 'Poland', flag: '🇵🇱', usualDraw: 0.27, shift: -0.011, weight: 900 },
   soccer_russia_premier_league: { name: 'Premier League', country: 'Russia', flag: '🇷🇺', usualDraw: 0.258, shift: -0.033, weight: 869 },
-  soccer_argentina_primera_division: { name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', usualDraw: 0.294, shift: 0.002, weight: 900 },
+  soccer_argentina_primera_division: { name: 'Liga Profesional', country: 'Argentina', flag: '🇦🇷', usualDraw: 0.294, shift: 0.002, weight: 900, goals: 2.2 },
   soccer_brazil_campeonato: { name: 'Série A', country: 'Brazil', flag: '🇧🇷', usualDraw: 0.278, shift: -0.024, weight: 900 },
   soccer_brazil_serie_b: { name: 'Série B', country: 'Brazil', flag: '🇧🇷', usualDraw: 0.295 },
   soccer_chile_campeonato: { name: 'Primera División', country: 'Chile', flag: '🇨🇱', usualDraw: 0.262 },
@@ -72,10 +75,10 @@ export const LEAGUES: Record<string, League> = {
   soccer_australia_aleague: { name: 'A-League', country: 'Australia', flag: '🇦🇺', usualDraw: 0.245 },
 
   // From Bzzoiro Sports Data
-  morocco_botola_pro: { name: 'Botola Pro', country: 'Morocco', flag: '🇲🇦', bsdId: 53 },
-  tunisia_ligue_1: { name: 'Ligue 1', country: 'Tunisia', flag: '🇹🇳', bsdId: 47 },
-  nigeria_npfl: { name: 'NPFL', country: 'Nigeria', flag: '🇳🇬', bsdId: 28 },
-  angola_girabola: { name: 'Girabola', country: 'Angola', flag: '🇦🇴', bsdId: 98 },
+  morocco_botola_pro: { name: 'Botola Pro', country: 'Morocco', flag: '🇲🇦', bsdId: 53, goals: 2.2 },
+  tunisia_ligue_1: { name: 'Ligue 1', country: 'Tunisia', flag: '🇹🇳', bsdId: 47, goals: 1.9 },
+  nigeria_npfl: { name: 'NPFL', country: 'Nigeria', flag: '🇳🇬', bsdId: 28, goals: 2.2 },
+  angola_girabola: { name: 'Girabola', country: 'Angola', flag: '🇦🇴', bsdId: 98, goals: 2.05 },
   colombia_primera_a: { name: 'Primera A', country: 'Colombia', flag: '🇨🇴', bsdId: 80 },
   ecuador_serie_a: { name: 'Serie A', country: 'Ecuador', flag: '🇪🇨', bsdId: 112 },
   peru_liga_1: { name: 'Liga 1', country: 'Peru', flag: '🇵🇪', bsdId: 113 },
@@ -183,4 +186,45 @@ export function leagueOf(key: string): League {
   if (!isOddsPapiLeague(key)) return LEAGUES[key] ?? { name: key, country: '', flag: '⚽' }
   const [country] = key.split(': ', 1)
   return { name: key.slice(country.length + 2), country, flag: FLAGS.get(country) ?? '⚽' }
+}
+
+// ─── Goals ────────────────────────────────────────────────────────────────────
+
+/** Goals per match in most leagues. */
+const USUAL_GOALS = 2.6
+
+/** Countries where few are scored, from about 600 results per league since 2024. For OddsPapi's leagues. */
+const FEW_GOALS: Record<string, number> = {
+  Algeria: 2.1,
+  Angola: 2.05,
+  Argentina: 2,
+  Benin: 1.9,
+  'Burkina Faso': 1.9,
+  Congo: 2.1,
+  'DR Congo': 2,
+  Egypt: 2.1,
+  Ethiopia: 1.8,
+  Gambia: 1.9,
+  Ghana: 2,
+  Iran: 1.85,
+  'Ivory Coast': 2.1,
+  Kenya: 2.1,
+  Malawi: 1.95,
+  Mali: 2.05,
+  Morocco: 2.05,
+  Nigeria: 2.15,
+  Rwanda: 2.1,
+  Senegal: 1.65,
+  Tunisia: 2.05,
+  Zambia: 1.9,
+  Zimbabwe: 1.8,
+}
+
+/**
+ * How many goals a league usually has. `matches` says how sure we are: about a league we know nothing
+ * about, 15 results of our own say just as much.
+ */
+export function usualGoals(key: string): { goals: number; matches: number } {
+  const known = isOddsPapiLeague(key) ? FEW_GOALS[leagueOf(key).country] : (leagueOf(key).goals ?? USUAL_GOALS)
+  return known ? { goals: known, matches: 150 } : { goals: USUAL_GOALS, matches: 15 }
 }

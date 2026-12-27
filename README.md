@@ -1,8 +1,8 @@
 # DrawRadar
 
 Picks the football matches most likely to end in a draw: a Top 10 every day, with the best of
-them marked as Best 5 and Best 3. Every pick and its result is kept, and the model keeps
-learning from finished matches.
+them marked as Best 5 and Best 3. The Best 3 also get a correct score, 0-0 or 1-1. Every pick and
+its result is kept, and the model keeps learning from finished matches.
 
 ## What to expect
 
@@ -18,6 +18,10 @@ past seasons (2021/22, 2022/23, 2023/24 and 2025/26) using only what was known b
 
 If a change to the model claims 50% or more, check it for a mistake before believing it.
 
+**Correct score:** the tip is right in about 1 of 6 matches. In the same test, 16% of the Best 3 ended 1-1
+and 12% ended 0-0. Which one is likelier depends on the league. Below about 2 goals per match, as in
+Senegal, Ethiopia or Tunisia, more draws end 0-0. In all others more end 1-1, whatever the odds of the match are.
+
 ## How it works
 
 `/api/trigger-predictions` runs twice a day, at about 23:00 UTC (for tomorrow) and 05:00 UTC (for
@@ -26,13 +30,14 @@ today). Each run:
 1. saves the results of earlier picks, and of matches saved on `/check`
 2. re-learns the model from every finished match
 3. looks up bookmaker prices for the next match day
-4. saves the 10 most likely draws
+4. saves the 10 most likely draws, and a correct score for the best 3
 
 | File | What it does |
 |---|---|
 | `lib/daily-job.ts` | The four steps above |
 | `lib/draw-model.ts` | Turns bookmaker prices into a draw chance, and learns from results |
 | `lib/picks.ts` | Chooses and ranks the picks |
+| `lib/score-tip.ts` | Chooses the correct score of the Best 3 |
 | `lib/leagues.ts` | The leagues we follow. Add one here |
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |

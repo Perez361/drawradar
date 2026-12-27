@@ -157,6 +157,7 @@ function HowItWorks() {
     'We remove the bookmakers’ profit margin to find the real chance of a draw.',
     'We correct that with what past results have taught us, including leagues that draw more than their odds say.',
     'The 10 most likely draws become the Top 10. The best of those make the Best 5 and Best 3.',
+    'Each of the Best 3 also gets a correct score: 0–0 in leagues with few goals, and 1–1 in all others.',
   ]
   return (
     <section
@@ -170,7 +171,8 @@ function HowItWorks() {
       </ol>
       <p className="text-sm mt-4" style={{ color: '#a8b3c2' }}>
         Draws are hard to predict. In a test on four full past seasons, 31% of our Top 10 picks and 33% of our
-        Best 3 were draws. For a random match it is about 26%.
+        Best 3 were draws. For a random match it is about 26%. A correct score is much harder still: it is right
+        about 1 time in 6.
       </p>
     </section>
   )

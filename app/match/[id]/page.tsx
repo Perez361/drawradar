@@ -20,6 +20,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     ...(pick ? [{ label: 'Draw chance', value: `${percent(pick.draw_chance)}%` }, { label: 'Our rank', value: `#${pick.rank}` }] : []),
     { label: 'Draw odds', value: match.draw_odds.toFixed(2) },
   ]
+  const tip = pick?.tip_chance != null && { goals: pick.tip_goals, chance: pick.tip_chance, isRight: pick.tip_right }
   const market = [
     { label: `${match.home_team} win`, chance: match.fair_home, odds: match.home_odds, color: '#6b7a8d' },
     { label: 'Draw', chance: match.fair_draw, odds: match.draw_odds, color: '#00ff87' },
@@ -55,6 +56,21 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             ))}
           </div>
         </div>
+
+        {tip && (
+          <div className="rounded-xl p-6 mb-6" style={card}>
+            <h2 className="font-semibold mb-1">
+              Correct score: <span style={{ color: '#00ff87' }}>{tip.goals}–{tip.goals}</span>
+              {tip.isRight != null && (tip.isRight ? ' ✓' : ' ✗')}
+            </h2>
+            <p className="text-sm" style={{ color: '#a8b3c2' }}>
+              The chance of exactly this score is {percent(tip.chance)}%.{' '}
+              {tip.goals === 0
+                ? 'Few goals are scored in this league, so 0–0 is its most common draw.'
+                : '1–1 is the most common draw in leagues like this one.'}
+            </p>
+          </div>
+        )}
 
         <div className="rounded-xl p-6 mb-6" style={card}>
           <h2 className="font-semibold mb-1">What the bookmakers say</h2>

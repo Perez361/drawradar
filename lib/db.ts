@@ -37,6 +37,11 @@ export interface PickRow {
   outcome: 'draw' | 'no_draw' | 'void' | null
   home_goals: number | null
   away_goals: number | null
+  /** The correct score we tip, only for the Best 3: 0 means 0-0, and 1 means 1-1. */
+  tip_goals: 0 | 1 | null
+  tip_chance: number | null
+  /** The database fills this in with the result. */
+  tip_right: boolean | null
 }
 
 export interface RunRow {
@@ -95,10 +100,11 @@ export async function must<T>(
 ): Promise<NonNullable<T>> {
   const { data, error } = await query
   if (error) {
-    const tableMissing = error.code === 'PGRST205' || error.code === '42P01'
+    // The first two codes are for a missing table, and the others for a missing column.
+    const isOutOfDate = ['PGRST205', '42P01', 'PGRST204', '42703'].includes(error.code)
     throw new Error(
-      tableMissing
-        ? 'The database tables are missing. Run supabase/setup.sql in the Supabase SQL Editor.'
+      isOutOfDate
+        ? 'The database tables are missing or out of date. Run supabase/setup.sql in the Supabase SQL Editor.'
         : `Database error: ${error.message}`,
     )
   }

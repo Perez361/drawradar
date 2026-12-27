@@ -7,10 +7,11 @@ import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel }
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
 import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
-import { isOddsPapiLeague, leagueOf, oddsPapiLeague } from '../lib/leagues.ts'
+import { isOddsPapiLeague, leagueOf, oddsPapiLeague, usualGoals } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
+import { goalsPerMatch, tipScore } from '../lib/score-tip.ts'
 import { findMatch, findSameMatch, haveSameTeams, isSameMatch } from '../lib/team-names.ts'
 import { parseMatches } from '../lib/typed-matches.ts'
 
@@ -78,6 +79,29 @@ test('there are never more costly picks than allowed, and the ones already playi
   const playing = { id: 'x', kickoff: '2026-12-26T11:00:00Z', rank: 1, isCostly: true }
   assert.deepEqual(chosen(2, [playing]), ['a', 'd', 'e'])
   assert.deepEqual(chosen(1, [playing]), ['d', 'e'])
+})
+
+test('the correct score is 0-0 where few goals are scored, and 1-1 elsewhere', () => {
+  const tip = (league: string, results: number[] = []) => tipScore(0.34, goalsPerMatch(usualGoals(league), results))
+  for (const league of ['Senegal: Ligue 1', 'Ethiopia: Premier League', 'tunisia_ligue_1']) {
+    assert.equal(tip(league).goals, 0, league)
+  }
+  for (const league of ['morocco_botola_pro', 'soccer_epl', 'Rwanda: Premier League', 'Albania: Superliga']) {
+    assert.equal(tip(league).goals, 1, league)
+  }
+  // Checked against 170,000 results: 1-1 is 47% of the draws in most leagues, and 0-0 is 53% in Senegal.
+  assert.ok(Math.abs(tip('soccer_epl').chance - 0.34 * 0.47) < 0.002)
+  assert.ok(Math.abs(tip('Senegal: Ligue 1').chance - 0.34 * 0.53) < 0.002)
+})
+
+test('our own results can change the correct score of a league, but not after a few matches', () => {
+  const tip = (league: string, results: number[]) => tipScore(0.34, goalsPerMatch(usualGoals(league), results)).goals
+  const goals = (matches: number, each: number) => Array.from({ length: matches }, () => each)
+  assert.equal(tip('soccer_epl', goals(20, 1)), 1)
+  assert.equal(tip('Senegal: Ligue 1', goals(20, 3)), 0)
+  assert.equal(tip('Senegal: Ligue 1', goals(200, 3)), 1)
+  assert.equal(tip('Albania: Superliga', goals(5, 1)), 1, 'also in a league that is new to us')
+  assert.equal(tip('Albania: Superliga', goals(30, 1)), 0, 'but there it learns faster')
 })
 
 test('scores and prices are read by team name, not by position', () => {

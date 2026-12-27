@@ -16,6 +16,22 @@ function resultOf(pick: PickRow, now: number): { text: string; color: string } |
   return null
 }
 
+/** The correct score we tip for the Best 3, and later whether it was right. */
+function ScoreTip({ pick }: { pick: PickRow }) {
+  if (pick.tip_goals == null || pick.tip_chance == null) return null
+  const isRight = pick.tip_right
+  return (
+    <p
+      className="inline-block mt-2 px-2.5 py-1 rounded text-xs sm:text-sm tabular-nums"
+      style={{ background: 'rgba(0,255,135,0.08)', border: '1px solid rgba(0,255,135,0.25)', color: '#a8b3c2' }}
+    >
+      Correct score{' '}
+      <strong style={{ color: isRight === false ? RED : GREEN }}>{pick.tip_goals}–{pick.tip_goals}</strong>
+      {isRight == null ? ` · ${Math.round(pick.tip_chance * 100)}%` : isRight ? ' ✓ right' : ' ✗ wrong'}
+    </p>
+  )
+}
+
 export default function PickCard({ pick, now }: { pick: PickRow; now: number }) {
   const league = leagueOf(pick.league)
   const result = resultOf(pick, now)
@@ -44,6 +60,7 @@ export default function PickCard({ pick, now }: { pick: PickRow; now: number }) 
         {result && (
           <p className="text-sm font-semibold mt-1" style={{ color: result.color }}>{result.text}</p>
         )}
+        <ScoreTip pick={pick} />
       </div>
 
       <div className="text-right flex-shrink-0">
