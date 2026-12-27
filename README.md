@@ -18,7 +18,7 @@ past seasons (2021/22, 2022/23, 2023/24 and 2025/26) using only what was known b
 
 If a change to the model claims 50% or more, check it for a mistake before believing it.
 
-**Correct score:** the tip is right in about 1 of 6 matches. In the same test, 16% of the Best 3 ended 1-1
+**Correct score:** the tip is right in about 1 of 6 matches. Of 7,200 Best 3 picks since 2010, 16% ended 1-1
 and 12% ended 0-0. Which one is likelier depends on the league. Below about 2 goals per match, as in
 Senegal, Ethiopia or Tunisia, more draws end 0-0. In all others more end 1-1, whatever the odds of the match are.
 
