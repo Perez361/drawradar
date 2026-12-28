@@ -45,7 +45,7 @@ today). Each run:
 | `lib/world-scores.ts` | The free sources for scores of nearly every league in the world: [KickoffAPI](https://kickoffapi.com), and [GOAL API](https://goal-api.com) for what it does not have |
 | `lib/team-names.ts` | Recognises the same match in two sources that write the team names differently |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and filling in their scores |
-| `lib/booking.ts` | Reads SportyBet bookings: codes, pictures, screenshots and the slip from the Chrome add-on |
+| `lib/booking.ts` | Reads SportyBet bookings: codes, pictures, screenshots, and the slip from the Chrome add-on or the iPhone bookmark |
 | `addon/` | The Chrome add-on that brings the games of a SportyBet code to `/check` |
 | `app/manifest.ts`, `public/sw.js` | Put DrawRadar in the share menu of Android phones |
 | `supabase/setup.sql` | The database tables |
@@ -65,6 +65,10 @@ for that. So a code is always opened at SportyBet, in the visitor's own app or b
 - **Android phone:** type the code on `/check` to open it in SportyBet. Then share the booking picture, or
   screenshots of the slip, and choose DrawRadar. For that, install the site once: in Chrome tap ⋮, then
   **Add to Home screen**, then **Install**.
+- **iPhone:** a website cannot be in the share menu there, so a bookmark brings the games back. `/check` shows
+  iPhones how to make it once. When SportyBet shows the games, tap the address bar and then the bookmark. It
+  is a small program (`bookmarkFor` in `lib/booking.ts`) that reads the slip on the open page and passes it to
+  `/check` in the address. It works in Safari, not in the SportyBet app.
 - **Computer:** with the add-on, the games appear on `/check` a few seconds after typing the code. In Chrome
   or Edge open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose a copy
   of the folder `addon`. The folder has to stay where it is. The add-on opens the code in a new tab, reads the

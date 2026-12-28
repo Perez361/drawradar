@@ -5,7 +5,7 @@ import { preferOurOdds, saveMatches } from './actions'
 import { ask, type Reply } from './ask'
 import BookingCode, { type CodeSettings } from './BookingCode'
 import { NoReaderError, readPictures, takeSharedPictures } from './read-pictures'
-import { readBooking } from '@/lib/booking'
+import { readBooking, readFound } from '@/lib/booking'
 import { chanceFromOdds } from '@/lib/draw-model'
 import { MAX_PICKS, MIN_DRAW_CHANCE } from '@/lib/picks'
 import { parseMatches, type TypedMatch } from '@/lib/typed-matches'
@@ -111,14 +111,44 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
       }
     })
 
+  const openFound = (text: string) =>
+    startReading(async () => {
+      try {
+        const { lines, code, failed } = readFound(text)
+        const count = lines.length === 1 ? '1 match' : `${lines.length} matches`
+        const source = code ? `from ${code}` : 'in your SportyBet slip'
+        const about = lines.length ? await addMatches(lines) : ''
+        if (failed) {
+          const others = lines.length ? ` The ${count} below ${lines.length === 1 ? 'is' : 'are'} ${source}.` : ''
+          return setPictureNote({ ok: false, message: `SportyBet did not open ${failed}. It may be wrong or expired.${others}` })
+        }
+        const none = 'There are no football games in your SportyBet slip. Tap the bookmark while SportyBet shows the games.'
+        setPictureNote({ ok: lines.length > 0, message: lines.length ? `Found ${count} ${source}.${about}` : none })
+      } catch (error) {
+        console.error('[check]', error)
+        setPictureNote({ ok: false, message: 'SportyBet must have changed something, so its games could not be read. Add a screenshot of them instead.' })
+      }
+    })
+
   const openShared = useEffectEvent((pictures: Blob[]) => {
     if (!pictures.length) return
     picturesRef.current?.scrollIntoView()
     openPictures(pictures)
   })
-  // Pictures from the phone's share menu are waiting when this page opens.
+  const openAddress = useEffectEvent(() => {
+    const found = location.hash.match(/^#slip=(.+)/)?.[1]
+    if (!found) return
+    history.replaceState(null, '', location.pathname)
+    picturesRef.current?.scrollIntoView()
+    openFound(decodeURIComponent(found))
+  })
+  // Pictures from an Android phone's share menu are waiting when this page opens. The games that the
+  // bookmark on an iPhone found are in the address.
   useEffect(() => {
+    openAddress()
     takeSharedPictures().then(openShared)
+    addEventListener('hashchange', openAddress)
+    return () => removeEventListener('hashchange', openAddress)
   }, [])
 
   const date = chosenDate ?? saveDate ?? ''

@@ -1,4 +1,5 @@
-// SportyBet bookings: the code, a picture of the games, and the slip that our Chrome add-on brings.
+// SportyBet bookings: the code, a picture of the games, and the slip that our Chrome add-on or the iPhone
+// bookmark brings.
 //
 // A code does not say which games are in it. Only SportyBet knows, so a code is always opened there,
 // in the visitor's own app or browser. DrawRadar gets the games from what SportyBet then shows.
@@ -24,6 +25,10 @@ export function sportyBetFor(country: string | null): string {
 /** The link SportyBet itself shares. It opens the booking in the app or on the website. */
 export const linkTo = (code: string, country: string) =>
   `https://www.sportybet.com/${country}/?shareCode=${code}&c=${country}`
+
+/** The same for an iPhone. The app does not take this link over, so it opens in Safari, where the bookmark is. */
+export const safariLinkTo = (code: string, country: string) =>
+  `https://www.sportybet.com/${country}/m/?shareCode=${code}&c=${country}`
 
 // ─── The booked games ─────────────────────────────────────────────────────────
 //
@@ -84,8 +89,9 @@ export function readBooking(pictures: string[]): Booking {
   return { lines: [...bets.keys()], isExact: total === null ? null : Math.abs(product / total - 1) < 0.002 }
 }
 
-/** How SportyBet writes down a booked game in the browser. Our Chrome add-on passes it on unchanged. */
+/** How SportyBet writes down a booked game in the browser. */
 interface SlipGame {
+  key: string
   home: string
   away: string
   sportId: string
@@ -97,12 +103,61 @@ interface SlipGame {
 const FOOTBALL = 'sr:sport:1'
 const DRAW_BET = { market: '1', outcome: '2' }
 
-/** The football games in SportyBet's slip, one line each. Their odds only count until the match starts. */
-export function readSlip(slip: string, now = Date.now()): string[] {
-  return (JSON.parse(slip) as SlipGame[])
+/** The football games, one line each. Their odds only count until the match starts. */
+function slipLines(games: SlipGame[], now: number): string[] {
+  return games
     .filter((game) => game.sportId === FOOTBALL)
     .map(({ home, away, estimateStartTime, marketInfo, outcomeInfo }) => {
       const isDraw = marketInfo.id === DRAW_BET.market && outcomeInfo.id === DRAW_BET.outcome
       return matchLine(`${home} vs ${away}`, Number(outcomeInfo.odds), isDraw && estimateStartTime > now)
     })
+}
+
+/** Reads the slip that our Chrome add-on passes on just as SportyBet wrote it down. */
+export const readSlip = (slip: string, now = Date.now()) => slipLines(JSON.parse(slip), now)
+
+/** What the bookmark finds on SportyBet's page. */
+interface Found {
+  /** The last code that the page asked SportyBet for. */
+  asked?: string
+  /** The last code that SportyBet could open. */
+  opened?: string
+  /** The keys of the games that came with that code. */
+  ofCode: string[]
+  slip: SlipGame[]
+}
+
+/**
+ * The address of a bookmark that brings the games on SportyBet's open page to /check. It is a small program
+ * that Safari runs on that page. All decisions are made in readFound, because people keep an old bookmark.
+ * It has no spaces, quotation marks, % or #, which Safari could change when it saves the bookmark.
+ */
+export const bookmarkFor = (checkPage: string) =>
+  `javascript:(read=>{location.href=['${checkPage}',encodeURIComponent(JSON.stringify({` +
+  `asked:[location.search].concat(performance.getEntriesByType('resource').map(file=>file.name))` +
+  `.map(address=>(/(shareCode=|orders.share.)([A-Z0-9]{5,10})/i.exec(address)||[])[2]).filter(Boolean).pop(),` +
+  `opened:localStorage.booking_code,` +
+  `ofCode:read('share-code-loaded-selections').map(game=>game.key),` +
+  `slip:read('wapBetslips').concat(read('betslips'))},` +
+  `['asked','opened','ofCode','slip','key','home','away','sportId','estimateStartTime','marketInfo','outcomeInfo','id','odds']` +
+  `))].join(String.fromCharCode(35).concat('slip='))})(name=>JSON.parse(localStorage.getItem(name)||'[]'))`
+
+export interface FromBookmark {
+  lines: string[]
+  /** The code the games came with. Null for a slip that was put together by hand. */
+  code: string | null
+  /** The code that SportyBet was asked for but did not open. */
+  failed: string | null
+}
+
+/** Reads what the bookmark brought along. */
+export function readFound(text: string, now = Date.now()): FromBookmark {
+  const { asked, opened, ofCode, slip } = JSON.parse(text) as Found
+  // SportyBet adds a code to the slip that is there, and only the games of the code count.
+  const games = slip.filter((game) => ofCode.includes(game.key))
+  return {
+    lines: slipLines(games.length ? games : slip, now),
+    code: games.length && opened ? opened : null,
+    failed: asked && asked.toUpperCase() !== opened ? asked.toUpperCase() : null,
+  }
 }

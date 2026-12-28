@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { linkTo, readBooking, readCode, readSlip, sportyBetFor } from '../lib/booking.ts'
+import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
@@ -347,6 +347,7 @@ test('a booking code is found on its own, in a link and in a message', () => {
 test('the slip from the Chrome add-on gives draw odds only for draw bets on matches to come', () => {
   const now = Date.parse('2026-12-28T12:00:00Z')
   const game = (home: string, changes: { market?: string; outcome?: string; sport?: string; start?: string } = {}) => ({
+    key: '',
     home,
     away: 'Halaba Ketema',
     sportId: changes.sport ?? 'sr:sport:1',
@@ -368,6 +369,49 @@ test('the slip from the Chrome add-on gives draw odds only for draw bets on matc
     'Started vs Halaba Ketema',
   ])
   assert.deepEqual(readSlip('[]', now), [])
+})
+
+test('the iPhone bookmark brings the games of the opened code from SportyBet’s page', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z')
+  const game = (n: number, home: string) => ({
+    key: `sr:sport:1_sr:match:${n}_1_2`,
+    home,
+    away: 'Vipers & “Co” 100%',
+    sportId: 'sr:sport:1',
+    estimateStartTime: Date.parse('2026-12-28T13:00:00Z'),
+    tournamentName: 'Premier League',
+    marketInfo: { id: '1', desc: '1X2' },
+    outcomeInfo: { id: '2', odds: '2.75', desc: 'Draw' },
+  })
+  const [older, first, second] = [game(1, 'Older FC'), game(2, 'NEC FC'), game(3, 'Medhin')]
+
+  /** Runs the bookmark the way Safari does on SportyBet's page, and reads the address it opens. */
+  const tap = (storage: Record<string, unknown>, asked: string, files: string[] = []) => {
+    const program = bookmarkFor('https://example.com/check')
+    assert.match(program, /^javascript:[^\s"%#\\\\]+$/, 'nothing that Safari could change')
+    const location = { search: `?shareCode=${asked}&c=gh`, href: '' }
+    const localStorage = {
+      booking_code: storage.booking_code,
+      getItem: (name: string) => (name in storage ? JSON.stringify(storage[name]) : null),
+    }
+    const performance = { getEntriesByType: () => files.map((name) => ({ name })) }
+    new Function('location', 'localStorage', 'performance', decodeURIComponent(program.slice('javascript:'.length)))(location, localStorage, performance)
+    const [page, found] = location.href.split('#slip=')
+    assert.equal(page, 'https://example.com/check')
+    assert.ok(!decodeURIComponent(found).includes('Premier League'), 'only what is needed')
+    return readFound(decodeURIComponent(found), now)
+  }
+
+  const lineOf = (home: string) => `${home} vs Vipers & “Co” 100% 2.75`
+  const slip = { booking_code: 'B7K2QX', wapBetslips: [older, first, second], 'share-code-loaded-selections': [first, second] }
+  const itsGames = [lineOf('NEC FC'), lineOf('Medhin')]
+  assert.deepEqual(tap(slip, 'B7K2QX'), { lines: itsGames, code: 'B7K2QX', failed: null })
+  assert.deepEqual(tap(slip, 'EXPIRD'), { lines: itsGames, code: 'B7K2QX', failed: 'EXPIRD' })
+  const typedThere = ['https://www.sportybet.com/api/gh/orders/share/OLDER1?_t=1', 'https://www.sportybet.com/api/gh/orders/share/B7K2QX?_t=2']
+  assert.equal(tap(slip, 'OLDER1', typedThere).failed, null, 'the next code was typed at SportyBet')
+  assert.deepEqual(tap({ betslips: [older] }, ''), { lines: [lineOf('Older FC')], code: null, failed: null }, 'a slip made by hand')
+  assert.deepEqual(tap({}, ''), { lines: [], code: null, failed: null })
+  assert.equal(safariLinkTo('B7K2QX', 'gh'), 'https://www.sportybet.com/gh/m/?shareCode=B7K2QX&c=gh')
 })
 
 test('two sources can write the same teams differently, but other teams never pass', () => {

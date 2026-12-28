@@ -3,7 +3,8 @@
 import { useEffect, useState, useTransition } from 'react'
 import { hasAddon, openWithAddon } from './addon'
 import type { Reply } from './ask'
-import { linkTo, readCode, readSlip } from '@/lib/booking'
+import IphoneBookmark from './IphoneBookmark'
+import { linkTo, readCode, readSlip, safariLinkTo } from '@/lib/booking'
 
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const field = { background: 'var(--radar-bg)', border: '1px solid var(--radar-border)', color: 'var(--radar-text)' }
@@ -11,7 +12,7 @@ const field = { background: 'var(--radar-bg)', border: '1px solid var(--radar-bo
 export interface CodeSettings {
   /** The country of the visitor's SportyBet. */
   country: string
-  isAndroid: boolean
+  phone: 'android' | 'iphone' | null
   /** The code in a link that was shared with DrawRadar. */
   shared: string | null
   /** Something the visitor should know when the page opens. */
@@ -24,12 +25,20 @@ interface Props {
   onMatches: (lines: string[]) => Promise<string>
 }
 
+/** What to do once SportyBet shows the games, on each kind of device without the add-on. */
+const NEXT = {
+  android: 'share the booking picture or a screenshot of the games, and choose DrawRadar.',
+  iphone: 'tap the address bar and your DrawRadar bookmark. Or add a screenshot of the games below.',
+  other: 'add the booking picture or a screenshot of the games below.',
+}
+
 /**
  * Opens a booking code at SportyBet, because only SportyBet knows its games. With our Chrome add-on the
- * games come back by themselves. Without it, the visitor shares or adds a picture of them.
+ * games come back by themselves. Without it, the visitor brings them back.
  */
 export default function BookingCode({ settings, onMatches }: Props) {
-  const { country, isAndroid, shared } = settings
+  const { country, phone, shared } = settings
+  const next = NEXT[phone ?? 'other']
   const [withAddon, setWithAddon] = useState(false)
   const [note, setNote] = useState<Reply>({ ok: false, message: settings.message })
   const [opening, startOpening] = useTransition()
@@ -59,9 +68,8 @@ export default function BookingCode({ settings, onMatches }: Props) {
       setNote({ ok: true, message: '' })
       return startOpening(async () => setNote(await readWithAddon(code)))
     }
-    window.open(linkTo(code, country), '_blank', 'noopener')
-    const next = isAndroid ? 'share the picture or a screenshot, and choose DrawRadar' : 'add the picture or a screenshot below'
-    setNote({ ok: true, message: `When you see the games in SportyBet, ${next}.` })
+    window.open(phone === 'iphone' ? safariLinkTo(code, country) : linkTo(code, country), '_blank', 'noopener')
+    setNote({ ok: true, message: `When you see the games in SportyBet, ${next}` })
   }
 
   return (
@@ -70,9 +78,7 @@ export default function BookingCode({ settings, onMatches }: Props) {
       <p id="code-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
         {withAddon
           ? 'Type a booking code or paste its link, and its games appear below.'
-          : `Type a booking code or paste its link, and open it in SportyBet. Then ${
-              isAndroid ? 'share the booking picture or a screenshot of the games with DrawRadar.' : 'add the booking picture or a screenshot of the games below.'
-            }`}
+          : `Type a booking code or paste its link, and open it in SportyBet. Then ${next}`}
       </p>
       <div className="flex flex-wrap gap-2">
         <input
@@ -99,7 +105,8 @@ export default function BookingCode({ settings, onMatches }: Props) {
       {note.message && (
         <p role="status" className="text-sm mt-3" style={{ color: note.ok ? '#00ff87' : '#f59e0b' }}>{note.message}</p>
       )}
-      {isAndroid && (
+      {phone === 'iphone' && <IphoneBookmark />}
+      {phone === 'android' && (
         <p className="text-sm mt-3 [@media(display-mode:standalone)]:hidden" style={{ color: 'var(--radar-muted)' }}>
           DrawRadar is not in your share menu yet? Install it once: in Chrome tap ⋮, then Add to Home screen, then Install.
         </p>

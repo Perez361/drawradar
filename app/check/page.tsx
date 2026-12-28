@@ -29,13 +29,14 @@ async function load() {
 /** `shared` is what public/sw.js received from the phone's share menu when it was not a picture. */
 async function codeSettings(shared: string): Promise<CodeSettings> {
   const visitor = await headers()
+  const device = visitor.get('user-agent') ?? ''
   const isLost = shared === 'again'
   const code = isLost ? null : readCode(shared)
   const linkOnly = 'This link does not say which games are in it. Open it here, then share the picture or a screenshot.'
   return {
     // Vercel adds the country to every request.
     country: sportyBetFor(visitor.get('x-vercel-ip-country')),
-    isAndroid: /android/i.test(visitor.get('user-agent') ?? ''),
+    phone: /android/i.test(device) ? 'android' : /iphone|ipod/i.test(device) ? 'iphone' : null,
     shared: code,
     message: isLost ? 'The picture did not arrive. Please share it once more.' : code ? linkOnly : '',
   }
