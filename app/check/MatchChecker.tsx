@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useTransition } from 'react'
-import { saveMatches } from './actions'
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from 'react'
+import { preferOurOdds, saveMatches } from './actions'
 import { ask, type Reply } from './ask'
-import { NoReaderError, readPicture } from './read-picture'
-import { readBooking } from '@/lib/booking-picture'
+import BookingCode, { type CodeSettings } from './BookingCode'
+import { NoReaderError, readPictures, takeSharedPictures } from './read-pictures'
+import { readBooking } from '@/lib/booking'
 import { chanceFromOdds } from '@/lib/draw-model'
 import { MAX_PICKS, MIN_DRAW_CHANCE } from '@/lib/picks'
 import { parseMatches, type TypedMatch } from '@/lib/typed-matches'
@@ -23,6 +24,7 @@ interface Props {
   todaysChances: number[]
   /** Today's date for the owner, who can save matches. Null for visitors. */
   saveDate: string | null
+  codes: CodeSettings
 }
 
 interface Checked extends TypedMatch {
@@ -31,7 +33,20 @@ interface Checked extends TypedMatch {
   color: string
 }
 
-export default function MatchChecker({ intercept, slope, todaysChances, saveDate }: Props) {
+/** Booked matches with our own odds where we have them, and what to say about that. */
+async function withOurOdds(booked: string[]): Promise<{ lines: string[]; about: string }> {
+  const lines = await preferOurOdds(booked).catch(() => booked)
+  const ours = lines.filter((line, i) => line !== booked[i]).length
+  // A bet on something else says nothing about a draw, and SportyBet's odds stop counting at kick-off.
+  const without = lines.filter((line) => !/ \d+\.\d{2}$/.test(line)).length
+  const about = [
+    ours && ` For ${ours} of them we used our own odds, for home, draw and away.`,
+    without && ` ${without} still ${without === 1 ? 'needs' : 'need'} the draw odds.`,
+  ]
+  return { lines, about: about.filter(Boolean).join('') }
+}
+
+export default function MatchChecker({ intercept, slope, todaysChances, saveDate, codes }: Props) {
   const [text, setText] = useState('')
   const [showAll, setShowAll] = useState(false)
   /** Ticks changed by hand. Without a change, the best 10 are ticked. */
@@ -41,6 +56,7 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
   const [saving, startSaving] = useTransition()
   const [pictureNote, setPictureNote] = useState<Reply | null>(null)
   const [reading, startReading] = useTransition()
+  const picturesRef = useRef<HTMLLabelElement>(null)
 
   const check = (match: TypedMatch): Checked => {
     if (!match.odds) return { ...match, chance: null, verdict: 'Add the draw odds, or all three.', color: AMBER }
@@ -49,7 +65,8 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
       return { ...match, chance, verdict: 'These odds do not fit together. Check for a typing mistake.', color: AMBER }
     }
     if (chance < MIN_DRAW_CHANCE) return { ...match, chance, verdict: 'Less likely than an average match', color: GREY }
-    const rank = todaysChances.filter((c) => c > chance).length + 1
+    // Less than half a percentage point apart counts as equal.
+    const rank = todaysChances.filter((c) => c - chance > 0.005).length + 1
     if (!todaysChances.length) return { ...match, chance, verdict: 'More likely than an average match', color: GREEN }
     return rank <= MAX_PICKS
       ? { ...match, chance, verdict: `Would be number ${rank} in today’s picks`, color: GREEN }
@@ -62,28 +79,47 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
   const isTicked = (r: Checked, place: number) => canSave(r) && (ticks[r.name] ?? place < MAX_PICKS)
   const ticked = new Set(results.filter(isTicked))
 
-  const openPicture = (picture: File) =>
+  /** Adds booked matches to the list, and returns what to say about their odds. */
+  const addMatches = async (booked: string[]) => {
+    const { lines, about } = await withOurOdds(booked)
+    // Two screenshots of one slip can show the same match.
+    setText((before) => [...new Set([...before.trim().split('\n'), ...lines])].filter(Boolean).join('\n'))
+    return about
+  }
+
+  const openPictures = (pictures: Blob[]) =>
     startReading(async () => {
       setReply(null)
       try {
-        const { lines, isExact } = readBooking(await readPicture(picture))
+        const { lines, isExact } = readBooking(await readPictures(pictures))
         if (!lines.length) throw new Error('No booked matches in this picture')
-        setText((before) => [before.trim(), ...lines].filter(Boolean).join('\n'))
-        const count = lines.length === 1 ? '1 match' : `${lines.length} matches`
-        setPictureNote(
-          isExact
-            ? { ok: true, message: `Read ${count}. The odds match SportyBet’s total.` }
-            : { ok: false, message: `Read ${count}, but the odds do not match SportyBet’s total. Please compare them with your picture.` },
-        )
+        const read = `Read ${lines.length === 1 ? '1 match' : `${lines.length} matches`}`
+        const check =
+          isExact === null
+            ? '. Please compare the odds with your picture.'
+            : isExact
+              ? '. The odds match SportyBet’s total.'
+              : ', but the odds do not match SportyBet’s total. A match may be missing or misread, so please compare them with your picture.'
+        setPictureNote({ ok: isExact !== false, message: `${read}${check}${await addMatches(lines)}` })
       } catch (error) {
         console.error('[check]', error)
         const message =
           error instanceof NoReaderError
             ? 'The text reader could not be downloaded. Check your connection and try again.'
-            : 'No booked matches found. Use the picture SportyBet makes when you share a booking.'
+            : 'No booked matches found. Use the picture SportyBet makes when you share a booking, or a screenshot of the slip.'
         setPictureNote({ ok: false, message })
       }
     })
+
+  const openShared = useEffectEvent((pictures: Blob[]) => {
+    if (!pictures.length) return
+    picturesRef.current?.scrollIntoView()
+    openPictures(pictures)
+  })
+  // Pictures from the phone's share menu are waiting when this page opens.
+  useEffect(() => {
+    takeSharedPictures().then(openShared)
+  }, [])
 
   const date = chosenDate ?? saveDate ?? ''
   const save = () =>
@@ -100,27 +136,30 @@ export default function MatchChecker({ intercept, slope, todaysChances, saveDate
 
   return (
     <>
+      <BookingCode settings={codes} onMatches={addMatches} />
       <div className="rounded-xl p-4 sm:p-6 mb-6" style={card}>
         <label htmlFor="matches" className="block font-semibold mb-1">Your matches</label>
         <p id="matches-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
-          Share your booking in SportyBet, save the picture and add it here. Or type one match per line: the teams, then
-          the draw odds. You can also paste a list from a bookmaker’s page.
+          Add a booking picture or screenshots of your slip. Or type one match per line: the teams, then the draw odds.
+          You can also paste a list from a bookmaker’s page.
         </p>
         <label
-          className="inline-block px-4 py-2 mb-3 rounded text-sm font-medium cursor-pointer focus-within:outline"
+          ref={picturesRef}
+          className="inline-block px-4 py-2 mb-3 rounded text-sm font-medium cursor-pointer focus-within:outline scroll-mt-4"
           style={{ ...button, opacity: reading ? 0.5 : 1 }}
         >
           {reading ? 'Reading the picture…' : 'Add booking picture'}
           <input
             type="file"
             accept="image/*"
+            multiple
             disabled={reading}
             className="sr-only"
             onChange={(e) => {
-              const picture = e.target.files?.[0]
+              const pictures = [...(e.target.files ?? [])]
               // Without this, adding the same picture again would do nothing.
               e.target.value = ''
-              if (picture) openPicture(picture)
+              if (pictures.length) openPictures(pictures)
             }}
           />
         </label>

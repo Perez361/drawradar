@@ -1,7 +1,7 @@
 // What the pages read from the database.
 
 import { addDays, utcDate } from './dates'
-import { db, must, type MatchRow, type MyMatchRow, type PickRow, type RunRow, type TierRecord } from './db'
+import { allRows, db, must, type MatchRow, type MyMatchRow, type PickRow, type RunRow, type TierRecord } from './db'
 import type { DrawModel } from './draw-model'
 import { STARTING_MODEL } from './leagues'
 import { MIN_DRAW_CHANCE } from './picks'
@@ -12,6 +12,11 @@ export async function getDay(date: string): Promise<{ picks: PickRow[]; matchesC
     db().from('draw_matches').select('id', { count: 'exact', head: true }).eq('match_date', date),
   ])
   return { picks: picks as PickRow[], matchesChecked: matches.count ?? 0 }
+}
+
+/** Every match we looked up for these days, with its odds. */
+export async function getMatches(dates: string[]): Promise<MatchRow[]> {
+  return allRows<MatchRow>((from, to) => db().from('draw_matches').select('*').in('match_date', dates).order('id').range(from, to))
 }
 
 /** The most recent day before `date` that has picks. */

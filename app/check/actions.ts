@@ -6,12 +6,30 @@
 import { refresh } from 'next/cache'
 import type { Reply } from './ask'
 import { isOwner, signIn, signOut } from '@/lib/auth'
-import { isDate, longDate } from '@/lib/dates'
+import { addDays, isDate, longDate, utcDate } from '@/lib/dates'
 import { removeMyMatch, saveMyMatches, saveMyScore } from '@/lib/my-matches'
+import { getMatches } from '@/lib/queries'
+import { findMatch } from '@/lib/team-names'
 import type { TypedMatch } from '@/lib/typed-matches'
 
 const MAX_MATCHES = 200
 const MAX_NAME = 120
+
+/**
+ * Gives the matches we have for today or tomorrow our own odds. Those are for home, draw and away, and a
+ * booking has at most the draw odds. The other lines come back as they are.
+ */
+export async function preferOurOdds(lines: string[]): Promise<string[]> {
+  if (lines.length > MAX_MATCHES) return lines
+  const days = [utcDate(), addDays(utcDate(), 1)]
+  const ours = await getMatches(days)
+  return lines.map((line) => {
+    const name = line.replace(/ \d+\.\d{2}$/, '').slice(0, MAX_NAME)
+    const match = days.map((match_date) => findMatch({ name, match_date }, ours)).find(Boolean)
+    if (!match) return line
+    return [name, ...[match.home_odds, match.draw_odds, match.away_odds].map((odds) => odds.toFixed(2))].join(' ')
+  })
+}
 
 const done = (message = ''): Reply => ({ ok: true, message })
 const refused = (message: string): Reply => ({ ok: false, message })

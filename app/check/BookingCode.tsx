@@ -1,0 +1,109 @@
+'use client'
+
+import { useEffect, useState, useTransition } from 'react'
+import { hasAddon, openWithAddon } from './addon'
+import type { Reply } from './ask'
+import { linkTo, readCode, readSlip } from '@/lib/booking'
+
+const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
+const field = { background: 'var(--radar-bg)', border: '1px solid var(--radar-border)', color: 'var(--radar-text)' }
+
+export interface CodeSettings {
+  /** The country of the visitor's SportyBet. */
+  country: string
+  isAndroid: boolean
+  /** The code in a link that was shared with DrawRadar. */
+  shared: string | null
+  /** Something the visitor should know when the page opens. */
+  message: string
+}
+
+interface Props {
+  settings: CodeSettings
+  /** Adds the matches to the list, and returns what to say about their odds. */
+  onMatches: (lines: string[]) => Promise<string>
+}
+
+/**
+ * Opens a booking code at SportyBet, because only SportyBet knows its games. With our Chrome add-on the
+ * games come back by themselves. Without it, the visitor shares or adds a picture of them.
+ */
+export default function BookingCode({ settings, onMatches }: Props) {
+  const { country, isAndroid, shared } = settings
+  const [withAddon, setWithAddon] = useState(false)
+  const [note, setNote] = useState<Reply>({ ok: false, message: settings.message })
+  const [opening, startOpening] = useTransition()
+
+  useEffect(() => {
+    hasAddon().then(setWithAddon)
+  }, [])
+
+  const readWithAddon = async (code: string): Promise<Reply> => {
+    const slip = await openWithAddon(code, country)
+    if (!slip) return { ok: false, message: 'The add-on did not answer. Reload this page and try again.' }
+    try {
+      const lines = readSlip(slip)
+      if (!lines.length) return { ok: false, message: 'SportyBet has no football games for this code. It may be wrong or expired.' }
+      const aboutOdds = await onMatches(lines)
+      return { ok: true, message: `Found ${lines.length === 1 ? '1 match' : `${lines.length} matches`}.${aboutOdds}` }
+    } catch (error) {
+      console.error('[check]', error)
+      return { ok: false, message: 'SportyBet must have changed something, so its games could not be read. Add a picture of them below instead.' }
+    }
+  }
+
+  const open = (typed: string) => {
+    const code = readCode(typed)
+    if (!code) return setNote({ ok: false, message: 'This is not a SportyBet code. A code looks like B7K2QX.' })
+    if (withAddon) {
+      setNote({ ok: true, message: '' })
+      return startOpening(async () => setNote(await readWithAddon(code)))
+    }
+    window.open(linkTo(code, country), '_blank', 'noopener')
+    const next = isAndroid ? 'share the picture or a screenshot, and choose DrawRadar' : 'add the picture or a screenshot below'
+    setNote({ ok: true, message: `When you see the games in SportyBet, ${next}.` })
+  }
+
+  return (
+    <form className="rounded-xl p-4 sm:p-6 mb-6" style={card} onSubmit={(e) => { e.preventDefault(); open(String(new FormData(e.currentTarget).get('code'))) }}>
+      <label htmlFor="code" className="block font-semibold mb-1">SportyBet code</label>
+      <p id="code-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
+        {withAddon
+          ? 'Type a booking code or paste its link, and its games appear below.'
+          : `Type a booking code or paste its link, and open it in SportyBet. Then ${
+              isAndroid ? 'share the booking picture or a screenshot of the games with DrawRadar.' : 'add the booking picture or a screenshot of the games below.'
+            }`}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          id="code"
+          name="code"
+          required
+          defaultValue={shared ?? ''}
+          aria-describedby="code-help"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          className="flex-1 min-w-[8rem] rounded px-3 py-2 text-base sm:text-sm"
+          style={field}
+        />
+        <button
+          type="submit"
+          disabled={opening}
+          className="px-4 py-2 rounded text-sm font-medium disabled:opacity-50"
+          style={{ background: 'rgba(0,255,135,0.1)', color: '#00ff87', border: '1px solid rgba(0,255,135,0.3)' }}
+        >
+          {opening ? 'Waiting for SportyBet…' : withAddon ? 'Show the games' : 'Open in SportyBet'}
+        </button>
+      </div>
+      {note.message && (
+        <p role="status" className="text-sm mt-3" style={{ color: note.ok ? '#00ff87' : '#f59e0b' }}>{note.message}</p>
+      )}
+      {isAndroid && (
+        <p className="text-sm mt-3 [@media(display-mode:standalone)]:hidden" style={{ color: 'var(--radar-muted)' }}>
+          DrawRadar is not in your share menu yet? Install it once: in Chrome tap ⋮, then Add to Home screen, then Install.
+        </p>
+      )}
+    </form>
+  )
+}

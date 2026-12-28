@@ -45,18 +45,34 @@ today). Each run:
 | `lib/world-scores.ts` | The free sources for scores of nearly every league in the world: [KickoffAPI](https://kickoffapi.com), and [GOAL API](https://goal-api.com) for what it does not have |
 | `lib/team-names.ts` | Recognises the same match in two sources that write the team names differently |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and filling in their scores |
-| `lib/booking-picture.ts` | Reads the matches from a SportyBet booking picture |
+| `lib/booking.ts` | Reads SportyBet bookings: codes, pictures, screenshots and the slip from the Chrome add-on |
+| `addon/` | The Chrome add-on that brings the games of a SportyBet code to `/check` |
+| `app/manifest.ts`, `public/sw.js` | Put DrawRadar in the share menu of Android phones |
 | `supabase/setup.sql` | The database tables |
 
 ## Checking matches by hand
 
 Leagues without a data source can still be checked: `/check` takes the draw odds from any bookmaker
 and gives the draw chance from the same model. Matches can be typed, pasted from a bookmaker's page, or
-read from the picture SportyBet makes when a booking is shared. The picture is read in the browser with
-[Tesseract](https://github.com/naptha/tesseract.js) and is not sent anywhere.
+come from a SportyBet booking. If we have our own odds for a booked match, those are used, because they are
+for home, draw and away.
 
-SportyBet has no public service for opening booking codes, and it blocks servers that try. That is why
-this uses the picture and not the code.
+### SportyBet codes
+
+A code like `B7K2QX` does not say which games are in it. Only SportyBet knows, and it has no public service
+for that. So a code is always opened at SportyBet, in the visitor's own app or browser:
+
+- **Android phone:** type the code on `/check` to open it in SportyBet. Then share the booking picture, or
+  screenshots of the slip, and choose DrawRadar. For that, install the site once: in Chrome tap ⋮, then
+  **Add to Home screen**, then **Install**.
+- **Computer:** with the add-on, the games appear on `/check` a few seconds after typing the code. In Chrome
+  or Edge open `chrome://extensions`, switch on **Developer mode**, press **Load unpacked** and choose a copy
+  of the folder `addon`. The folder has to stay where it is. The add-on opens the code in a new tab, reads the
+  slip and closes the tab. It leaves the slip you had as it was, and never signs in or bets.
+- **Anything else:** save the picture or a screenshot, and add it on `/check`.
+
+Pictures are read in the browser with [Tesseract](https://github.com/naptha/tesseract.js) and are not sent
+anywhere.
 
 The site owner can also sign in there, with the `CRON_SECRET`, to save matches and see how many of
 them end in a draw. The daily job fills in the scores of most leagues in the world, and the owner types

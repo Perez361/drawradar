@@ -1,6 +1,6 @@
 import type { Worker } from 'tesseract.js'
 
-/** The reader itself could not be downloaded, so nothing is wrong with the picture. */
+/** The reader itself could not be downloaded, so nothing is wrong with the pictures. */
 export class NoReaderError extends Error {}
 
 async function startReader() {
@@ -16,15 +16,27 @@ async function startReader() {
   return reader
 }
 
-/** Reads the text in a picture. This happens in the browser, so the picture is not sent anywhere. */
-export async function readPicture(picture: File): Promise<string> {
+/** Reads the text in each picture. This happens in the browser, so the pictures are not sent anywhere. */
+export async function readPictures(pictures: Blob[]): Promise<string[]> {
   const reader = await startReader().catch((cause) => {
     throw new NoReaderError('The text reader did not start.', { cause })
   })
   try {
-    const { data } = await reader.recognize(picture)
-    return data.text
+    const texts: string[] = []
+    for (const picture of pictures) texts.push((await reader.recognize(picture)).data.text)
+    return texts
   } finally {
     await reader.terminate()
   }
+}
+
+/** The pictures that came in through the phone's share menu. Each one is handed out only once. */
+export async function takeSharedPictures(): Promise<Blob[]> {
+  // public/sw.js puts them there.
+  const name = 'shared-pictures'
+  if (!('caches' in window) || !(await caches.has(name))) return []
+  const box = await caches.open(name)
+  const pictures = await Promise.all((await box.keys()).map(async (key) => (await box.match(key))!.blob()))
+  await caches.delete(name)
+  return pictures
 }

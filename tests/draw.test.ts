@@ -1,7 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readBooking } from '../lib/booking-picture.ts'
+import { linkTo, readBooking, readCode, readSlip, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
@@ -275,7 +275,7 @@ Akbou
 CODM Meknes vs Maghreb AS de Fes
 1X2
 `
-  assert.deepEqual(readBooking(picture('43.20')), {
+  assert.deepEqual(readBooking([picture('43.20')]), {
     lines: [
       'Exeter City vs Newport County 3.20',
       'Vision FC (GHA) vs Asante Kotoko 2.70',
@@ -284,8 +284,90 @@ CODM Meknes vs Maghreb AS de Fes
     ],
     isExact: true,
   })
-  assert.equal(readBooking(picture('48.60')).isExact, false, 'one of the odds was misread')
-  assert.deepEqual(readBooking('a holiday photo'), { lines: [], isExact: false })
+  assert.equal(readBooking([picture('48.60')]).isExact, false, 'one of the odds was misread')
+  assert.deepEqual(readBooking(['a holiday photo']), { lines: [], isExact: null })
+})
+
+test('a screenshot of the SportyBet slip is read too', () => {
+  // What the text reader made of a real one. The crosses to remove a game come out as ">" or "X".
+  const screenshot = `(® (Rear) sw) GHS 12.50
+<%= My Pins [ETE J
+Single Multiple System
+® Away 1.04
+> Fleetwood Town vs Arsenal
+x2 - BG
+© Draw 3.60
+XX Everton vs Newcastle
+x2
+© Home or Draw 1.22
+X Hearts of Oak vs Medeama SC
+Double Chance
+© Draw 2.10
+X Zakho FC vs Duhok FC
+1st Half - 1X2
+© Draw & Over 2.5 9.00
+X Al Ahly SC vs Zamalek SC
+1X2 & Over/Under
+© Draw 3.99
+Book Bet Place Bet
+About to pay 100.00
+`
+  assert.deepEqual(readBooking([screenshot]), {
+    lines: [
+      'Fleetwood Town vs Arsenal',
+      'Everton vs Newcastle 3.60',
+      'Hearts of Oak vs Medeama SC',
+      'Zakho FC vs Duhok FC',
+      'Al Ahly SC vs Zamalek SC',
+    ],
+    isExact: null,
+  })
+})
+
+test('several screenshots of one slip are read as one', () => {
+  const top = '® Draw 2.50\nX Ethiopian Medhin vs Halaba Ketema\n1X2\n® Draw 3.00\nX Bamako vs Football Elite\n1X2'
+  const bottom = 'X Bamako vs Football Elite\n1X2\n® Draw 3.00\n> Bamako vs Football Elite\n1X2\n® Away 2.00\nX Bombada vs Hawks FC\n1X2 - 1UP\nTotal Odds 15.00'
+  const lines = ['Ethiopian Medhin vs Halaba Ketema 2.50', 'Bamako vs Football Elite 3.00', 'Bombada vs Hawks FC']
+  assert.deepEqual(readBooking([top, bottom]), { lines, isExact: true })
+  assert.equal(readBooking([top]).isExact, null)
+  assert.equal(readBooking([bottom]).isExact, false, 'the total is for all three')
+})
+
+test('a booking code is found on its own, in a link and in a message', () => {
+  assert.equal(readCode(' b7k2qx '), 'B7K2QX')
+  assert.equal(readCode('Bet with me https://www.sportybet.com/ng/m/?shareCode=B7K2QX&c=ng'), 'B7K2QX')
+  assert.equal(readCode('35+ ODDS 🤩 - For today’s games Booking Code: B7K2QX👉🏾 https://t.co/fLoz4wrNVh'), 'B7K2QX')
+  assert.equal(readCode('Kotoko vs Hearts'), null)
+  assert.equal(readCode(''), null)
+  assert.equal(linkTo('B7K2QX', sportyBetFor('NG')), 'https://www.sportybet.com/ng/?shareCode=B7K2QX&c=ng')
+  assert.equal(sportyBetFor('US'), 'gh')
+  assert.equal(sportyBetFor(null), 'gh')
+})
+
+test('the slip from the Chrome add-on gives draw odds only for draw bets on matches to come', () => {
+  const now = Date.parse('2026-12-28T12:00:00Z')
+  const game = (home: string, changes: { market?: string; outcome?: string; sport?: string; start?: string } = {}) => ({
+    home,
+    away: 'Halaba Ketema',
+    sportId: changes.sport ?? 'sr:sport:1',
+    estimateStartTime: Date.parse(changes.start ?? '2026-12-28T12:30:00Z'),
+    marketInfo: { id: changes.market ?? '1' },
+    outcomeInfo: { id: changes.outcome ?? '2', odds: '2.50' },
+  })
+  const slip = [
+    game('Ethiopian Medhin'),
+    game('Home win', { outcome: '1' }),
+    game('First half', { market: '60' }),
+    game('Started', { start: '2026-12-28T11:30:00Z' }),
+    game('Basketball', { sport: 'sr:sport:2' }),
+  ]
+  assert.deepEqual(readSlip(JSON.stringify(slip), now), [
+    'Ethiopian Medhin vs Halaba Ketema 2.50',
+    'Home win vs Halaba Ketema',
+    'First half vs Halaba Ketema',
+    'Started vs Halaba Ketema',
+  ])
+  assert.deepEqual(readSlip('[]', now), [])
 })
 
 test('two sources can write the same teams differently, but other teams never pass', () => {
