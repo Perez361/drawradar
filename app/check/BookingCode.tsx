@@ -25,11 +25,11 @@ interface Props {
   onMatches: (lines: string[]) => Promise<string>
 }
 
-/** What to do once SportyBet shows the games, on each kind of device without the add-on. */
-const NEXT = {
-  android: 'share the booking picture or a screenshot of the games, and choose DrawRadar.',
-  iphone: 'tap the address bar and your DrawRadar bookmark. Or add a screenshot of the games below.',
-  other: 'add the booking picture or a screenshot of the games below.',
+const OPEN = 'Type the code and tap Open in SportyBet.'
+/** How to get the games of a code without the add-on. */
+const STEPS = {
+  android: [OPEN, 'Take a screenshot of the games and tap Share.', 'Choose DrawRadar.'],
+  others: [OPEN, 'Take a screenshot of the games.', 'Come back here and tap Add booking picture.'],
 }
 
 /**
@@ -38,7 +38,7 @@ const NEXT = {
  */
 export default function BookingCode({ settings, onMatches }: Props) {
   const { country, phone, shared } = settings
-  const next = NEXT[phone ?? 'other']
+  const steps = phone === 'android' ? STEPS.android : STEPS.others
   const [withAddon, setWithAddon] = useState(false)
   const [note, setNote] = useState<Reply>({ ok: false, message: settings.message })
   const [opening, startOpening] = useTransition()
@@ -69,17 +69,21 @@ export default function BookingCode({ settings, onMatches }: Props) {
       return startOpening(async () => setNote(await readWithAddon(code)))
     }
     window.open(phone === 'iphone' ? safariLinkTo(code, country) : linkTo(code, country), '_blank', 'noopener')
-    setNote({ ok: true, message: `When you see the games in SportyBet, ${next}` })
+    setNote({ ok: true, message: `SportyBet is open in another tab. ${steps.slice(1).join(' ')}` })
   }
 
   return (
     <form className="rounded-xl p-4 sm:p-6 mb-6" style={card} onSubmit={(e) => { e.preventDefault(); open(String(new FormData(e.currentTarget).get('code'))) }}>
       <label htmlFor="code" className="block font-semibold mb-1">SportyBet code</label>
-      <p id="code-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
-        {withAddon
-          ? 'Type a booking code or paste its link, and its games appear below.'
-          : `Type a booking code or paste its link, and open it in SportyBet. Then ${next}`}
-      </p>
+      <div id="code-help" className="text-sm mb-3" style={{ color: 'var(--radar-muted)' }}>
+        {withAddon ? (
+          'Type a booking code or paste its link, and its games appear below.'
+        ) : (
+          <ol className="list-decimal pl-5 space-y-1">
+            {steps.map((step) => <li key={step}>{step}</li>)}
+          </ol>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         <input
           id="code"

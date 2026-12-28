@@ -12,8 +12,9 @@ export default function IphoneBookmark() {
   }
   return (
     <details className="text-sm mt-3" style={{ color: 'var(--radar-muted)' }}>
-      <summary className="cursor-pointer" style={{ color: 'var(--radar-text)' }}>Set up your DrawRadar bookmark (once)</summary>
-      <ol className="list-decimal pl-5 mt-3 space-y-3">
+      <summary className="cursor-pointer" style={{ color: 'var(--radar-text)' }}>Faster: no screenshots, with a bookmark in Safari</summary>
+      <p className="mt-3">Make it once:</p>
+      <ol className="list-decimal pl-5 mt-2 space-y-2">
         <li>
           <button
             type="button"
@@ -21,15 +22,19 @@ export default function IphoneBookmark() {
             className="px-3 py-1.5 rounded font-medium"
             style={{ background: 'rgba(0,255,135,0.1)', color: '#00ff87', border: '1px solid rgba(0,255,135,0.3)' }}
           >
-            {copied ? 'Copied ✓' : 'Copy the bookmark'}
+            {copied ? 'Copied ✓' : 'Tap here to copy it'}
           </button>
         </li>
-        <li>In Safari, open the share menu of this page, tap Add to Favorites, and save it with the name DrawRadar.</li>
-        <li>Open a new tab. Press and hold the new favorite, and tap Edit.</li>
-        <li>Delete its address, paste what you copied, and save.</li>
+        <li>Tap Share in Safari.</li>
+        <li>Tap Add to Favorites, then Save.</li>
+        <li>Open a new tab. Your favorites are there.</li>
+        <li>Press and hold “Check a match”, then tap Edit.</li>
+        <li>Delete the address that starts with drawradar.</li>
+        <li>Paste, then tap Save.</li>
       </ol>
       <p className="mt-3">
-        From then on: when SportyBet shows the games, tap the address bar and then DrawRadar. The games open here.
+        Then for every code: when SportyBet shows the games, tap the address bar and tap “Check a match”. The games
+        come here by themselves.
       </p>
     </details>
   )
