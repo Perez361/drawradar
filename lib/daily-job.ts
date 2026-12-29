@@ -17,7 +17,8 @@ import { learn, predictDraw, type DrawModel } from './draw-model'
 import { GoalApi } from './goal-api'
 import { isCompleteKey } from './keys'
 import { KickoffApi } from './kickoff-api'
-import { isOddsPapiLeague, PAST_RESULTS, STARTING_MODEL, usualGoals } from './leagues'
+import { isOddsPapiLeague, pastResults, STARTING_MODEL, usualGoals } from './leagues'
+import { lookUpMorePrices } from './more-prices'
 import { bsdScores, fillInMyScores, oddsPapiScores, type MatchesOn } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { OddsPapi } from './oddspapi'
@@ -175,6 +176,14 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       else if (oddsPapi.requestsSpent) notes.push(`${oddsPapi.requestsLeft} OddsPapi requests are left this month.`)
     }
 
+    if (kickoff) {
+      // This counts as a step of its own, because the scores have been saved by now.
+      const compared = problems.has(kickoff)
+        ? 0
+        : await attempt({}, 0, () => lookUpMorePrices(supabase, kickoff, date, model, now))
+      if (compared) notes.push(`Compared more bookmakers for ${count(compared, 'match', 'matches')}.`)
+    }
+
     const cancelled = new Set(markets.flatMap((m) => [...m.cancelled]))
     const maxFromOddsPapi = affordablePicks(oddsPapi, now, world.some((api) => !problems.has(api)))
     const picks = await savePicks(supabase, date, model, version, now, cancelled, maxFromOddsPapi)
@@ -244,7 +253,7 @@ async function learnFromResults(
   const model = learn(
     STARTING_MODEL,
     withoutDoubles(rows).map((r) => ({ league: r.league, fairDraw: r.fair_draw, isDraw: r.is_draw })),
-    PAST_RESULTS,
+    pastResults(rows.map((r) => r.league)),
   )
   const { version } = await must(
     supabase.from('draw_models').insert({ ...model, trained_on: finished }).select('version').single(),

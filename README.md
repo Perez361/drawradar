@@ -28,7 +28,7 @@ Senegal, Ethiopia or Tunisia, more draws end 0-0. In all others more end 1-1, wh
 today). Each run:
 
 1. saves the results of earlier picks, and of matches saved on `/check`
-2. re-learns the model from every finished match, once there are 25 new ones. For 25 mostly African leagues it
+2. re-learns the model from every finished match, once there are 25 new ones. For about 80 leagues it
    starts from how often their last 600 matches ended in a draw (`PAST_RESULTS` in `lib/leagues.ts`)
 3. looks up bookmaker prices for the next match day
 4. saves the 10 most likely draws, and a correct score for the best 3. At most 3 come from one league, and at
@@ -44,6 +44,7 @@ today). Each run:
 | `lib/source-odds-api.ts` | The main source, [The Odds API](https://the-odds-api.com): 39 leagues |
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `lib/source-oddspapi.ts` | The third source, [OddsPapi](https://oddspapi.io): leagues from all over the world that the first two do not have, such as Ghana, Algeria and Iran |
+| `lib/more-prices.ts` | Asks KickoffAPI for the prices of more bookmakers for the 25 likeliest draws of OddsPapi, because one bookmaker alone can be off |
 | `lib/world-scores.ts` | The free sources for scores of nearly every league in the world: [KickoffAPI](https://kickoffapi.com), and [GOAL API](https://goal-api.com) for what it does not have |
 | `lib/team-names.ts` | Recognises the same match in two sources that write the team names differently |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and filling in their scores |
@@ -99,7 +100,7 @@ shown to visitors, do not count in the track record, and the model does not lear
 | `ODDS_API_KEY` | Free from [the-odds-api.com](https://the-odds-api.com) (500 credits a month) |
 | `BSD_API_TOKEN` | Optional. Free from [sports.bzzoiro.com](https://sports.bzzoiro.com). Without it, its leagues and cups are left out |
 | `ODDSPAPI_KEY` | Optional. Free from [oddspapi.io](https://oddspapi.io) (250 requests a month). Without it, most African and other smaller leagues are left out |
-| `KICKOFF_API_KEY` | Optional. Free from [kickoffapi.com](https://kickoffapi.com) (100 requests a day, about 5 are needed). Without this and `GOAL_API_KEY`, the scores of OddsPapi's leagues cost a request each |
+| `KICKOFF_API_KEY` | Optional. Free from [kickoffapi.com](https://kickoffapi.com) (100 requests a day, about 30 per update are used at most, and 25 are always kept for scores). Without this and `GOAL_API_KEY`, the scores of OddsPapi's leagues cost a request each |
 | `GOAL_API_KEY` | Optional. Free from [goal-api.com](https://goal-api.com) (1,000 requests a day). Gives the scores that KickoffAPI does not have |
 | `CRON_SECRET` | Any long random text you choose. It is also the password for `/admin` and for saving matches on `/check` |
 

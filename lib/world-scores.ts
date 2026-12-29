@@ -1,5 +1,5 @@
 // The scores of nearly every league in the world, from two free sources: KickoffAPI, and GOAL API for
-// the matches that KickoffAPI does not have. Neither of them is used for prices.
+// the matches that KickoffAPI does not have.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DAY_MS, utcDate } from './dates'

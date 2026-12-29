@@ -191,39 +191,116 @@ export function leagueOf(key: string): League {
 // ─── Draws ───────────────────────────────────────────────────────────────────
 
 /**
- * How often matches of these leagues ended in a draw, from the newest 600 results of each on 27 December
- * 2026 (GOAL API). It differs a lot: 42% in Senegal, and 24% in Ghana. Bookmakers know most of that, but
- * not all of it.
+ * How often matches of these leagues ended in a draw: draws, and matches. These are the newest 600 or so
+ * results of each at the end of December 2026 (GOAL API). It differs a lot: 42% in Senegal, and 17% in
+ * Cambodia. Bookmakers know most of that, but not all of it.
  */
-export const PAST_RESULTS: Record<string, PastResults> = Object.fromEntries(
-  Object.entries({
-    'Algeria: Ligue 1': 182,
-    'Algeria: Ligue 2': 149,
-    angola_girabola: 181,
-    'Cameroon: Elite One': 161,
-    'Egypt: 2. Division A': 205,
-    'Egypt: Premier League': 207,
-    'Ethiopia: Premier League': 229,
-    'Gambia: Division One': 233,
-    'Ghana: Premier League': 145,
-    'Iran: Azadegan League': 232,
-    'Iran: Pro League': 215,
-    'Iraq: Stars League': 179,
-    'Ivory Coast: Ligue 1': 176,
-    'Jordan: Jordan League': 146,
-    'Mali: Ligue 1': 184,
-    'Mauritania: Super D1': 197,
-    morocco_botola_pro: 189,
-    'Morocco: Botola Pro D2': 229,
-    nigeria_npfl: 155,
-    'Rwanda: Premier League': 177,
-    'Senegal: Ligue 1': 252,
-    'Tanzania: Premier League': 157,
-    tunisia_ligue_1: 177,
-    'Uganda: Premier League': 168,
-    'Zambia: Super League': 195,
-  }).map(([league, draws]) => [league, { draws, matches: 600 }]),
-)
+const PAST_RESULTS: Record<string, [draws: number, matches: number]> = {
+  'Algeria: Ligue 1': [182, 600],
+  'Algeria: Ligue 2': [149, 600],
+  angola_girabola: [181, 600],
+  'Bahrain: Premier League': [166, 600],
+  belgium_challenger_pro: [137, 600],
+  bulgaria_parva_liga: [159, 595],
+  'Cambodia: Cambodian Premier League': [104, 600],
+  'Cameroon: Elite One': [161, 600],
+  colombia_primera_a: [172, 597],
+  'Congo: Ligue 1': [164, 599],
+  czech_first_league: [137, 596],
+  ecuador_serie_a: [157, 600],
+  'Egypt: 2. Division A': [205, 600],
+  'Egypt: Premier League': [207, 600],
+  england_national_league: [120, 594],
+  'Ethiopia: Premier League': [229, 600],
+  france_ligue_3: [183, 600],
+  'Gambia: Division One': [233, 600],
+  'Ghana: Premier League': [145, 600],
+  'Indonesia: Super League': [144, 600],
+  'Iran: Azadegan League': [232, 600],
+  'Iran: Pro League': [215, 600],
+  'Iraq: Stars League': [179, 600],
+  'Israel: Liga Alef': [154, 596],
+  'Israel: Premier League': [151, 595],
+  'Ivory Coast: Ligue 1': [176, 600],
+  'Jamaica: Premier League': [159, 594],
+  'Jordan: Jordan League': [146, 600],
+  'Malaysia: Super League': [118, 598],
+  'Mali: Ligue 1': [184, 600],
+  'Mauritania: Super D1': [197, 600],
+  'Morocco: Botola Pro D2': [229, 600],
+  morocco_botola_pro: [189, 600],
+  netherlands_eerste_divisie: [119, 598],
+  nigeria_npfl: [155, 600],
+  'Northern Ireland: Championship': [137, 600],
+  'Northern Ireland: Premiership': [113, 594],
+  'Oman: Omani League': [134, 598],
+  peru_liga_1: [147, 596],
+  portugal_campeonato: [179, 595],
+  portugal_liga_2: [160, 598],
+  portugal_liga_3: [180, 600],
+  romania_superliga: [157, 596],
+  'Rwanda: Premier League': [177, 600],
+  'Saudi Arabia: Division 1': [158, 596],
+  saudi_pro_league: [136, 600],
+  scotland_championship: [162, 599],
+  'Senegal: Ligue 1': [252, 600],
+  slovakia_nike_liga: [150, 599],
+  soccer_australia_aleague: [156, 594],
+  soccer_brazil_serie_b: [172, 600],
+  soccer_chile_campeonato: [129, 599],
+  soccer_germany_liga3: [132, 600],
+  soccer_korea_kleague1: [165, 598],
+  soccer_sweden_superettan: [164, 598],
+  'Tanzania: Premier League': [157, 600],
+  'Thailand: Thai League 1': [163, 600],
+  'Thailand: Thai League 2': [171, 599],
+  'Trinidad and Tobago: TT Premier League': [82, 513],
+  tunisia_ligue_1: [177, 600],
+  turkey_1_lig: [148, 598],
+  'Uganda: Premier League': [168, 600],
+  'United Arab Emirates: Arabian Gulf League': [146, 597],
+  'United Arab Emirates: First Division': [139, 600],
+  usa_usl_championship: [159, 586],
+  'Zambia: Super League': [195, 600],
+}
+
+/** The same for leagues of OddsPapi that we have not seen yet, so we do not know their exact names. */
+const PAST_RESULTS_BY_NAME = [
+  { country: 'Argentina', name: /primera nacional|segunda|second division|nacional b/i, draws: 187, matches: 600 },
+  { country: 'Benin', name: /ligue 1|premier|championnat/i, draws: 199, matches: 600 },
+  { country: 'Botswana', name: /premier/i, draws: 166, matches: 597 },
+  { country: 'Burkina Faso', name: /ligue 1|premi|1(e|è)re|fasofoot/i, draws: 197, matches: 600 },
+  { country: 'Cameroon', name: /elite two|elite 2/i, draws: 145, matches: 599 },
+  { country: 'DR Congo', name: /ligue 1|linafoot|super ?ligue|super league/i, draws: 198, matches: 582 },
+  { country: 'Guinea', name: /ligue 1/i, draws: 171, matches: 600 },
+  { country: 'Kenya', name: /premier/i, draws: 207, matches: 600 },
+  { country: 'Kenya', name: /super league/i, draws: 152, matches: 595 },
+  { country: 'Libya', name: /premier/i, draws: 174, matches: 600 },
+  { country: 'Malawi', name: /super league|premier/i, draws: 176, matches: 599 },
+  { country: 'South Africa', name: /1st division|first division|national first|championship/i, draws: 178, matches: 600 },
+  { country: 'Sudan', name: /premier/i, draws: 192, matches: 599 },
+  { country: 'Tunisia', name: /ligue 2/i, draws: 172, matches: 600 },
+  { country: 'Zimbabwe', name: /premier/i, draws: 222, matches: 600 },
+]
+
+/** A cup of the same country, or something else that is not the league itself. */
+const NOT_THE_LEAGUE = /cup|coupe|copa|play-?off|relegation|qualif/i
+
+/** What is known about these leagues, by their keys. */
+export function pastResults(leagues: Iterable<string>): Record<string, PastResults> {
+  const known: Record<string, PastResults> = {}
+  for (const key of new Set(leagues)) {
+    if (key in PAST_RESULTS) {
+      const [draws, matches] = PAST_RESULTS[key]
+      known[key] = { draws, matches }
+    } else if (isOddsPapiLeague(key)) {
+      const { country, name } = leagueOf(key)
+      const found = PAST_RESULTS_BY_NAME.find((l) => l.country === country && l.name.test(name))
+      if (found && !NOT_THE_LEAGUE.test(name)) known[key] = { draws: found.draws, matches: found.matches }
+    }
+  }
+  return known
+}
 
 // ─── Goals ────────────────────────────────────────────────────────────────────
 

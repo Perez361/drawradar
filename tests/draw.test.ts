@@ -6,8 +6,8 @@ import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
-import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
-import { isOddsPapiLeague, leagueOf, oddsPapiLeague, PAST_RESULTS, usualGoals } from '../lib/leagues.ts'
+import { readPriceRow, readRow, type KickoffRow } from '../lib/kickoff-api.ts'
+import { isOddsPapiLeague, leagueOf, oddsPapiLeague, pastResults, usualGoals } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
@@ -67,7 +67,7 @@ test('one league cannot fill the list: at most 2 in the Best 3, and 3 in the Top
 
 test('a league that drew more often than its odds expect starts with a small plus', () => {
   const priced = (league: string) => Array.from({ length: 10 }, () => ({ league, fairDraw: 0.3, isDraw: null }))
-  const model = learn(start, [...priced('Senegal: Ligue 1'), ...priced('Ghana: Premier League'), ...priced('new')], PAST_RESULTS)
+  const model = learn(start, [...priced('Senegal: Ligue 1'), ...priced('Ghana: Premier League'), ...priced('new')], pastResults(['Senegal: Ligue 1', 'Ghana: Premier League', 'new']))
   const chance = (league: string) => predictDraw(model, 0.3, league)
   assert.ok(chance('Senegal: Ligue 1') > chance('new') + 0.01)
   assert.ok(chance('Ghana: Premier League') < chance('new') - 0.005)
@@ -527,20 +527,34 @@ test('OddsPapi scores count after 90 minutes, not after extra time', () => {
 
 test('KickoffAPI scores count after 90 minutes, and only when the match is over', () => {
   const row = (short: string, home: number | null, away: number | null): KickoffRow => ({
-    fixture: { date: '2026-12-26T16:00:00+00:00', status: { short } },
+    fixture: { id: 7, date: '2026-12-26T16:00:00+00:00', status: { short } },
     league: { country: 'Mali' },
     teams: { home: { name: 'Derby Academie' }, away: { name: 'Onze Créateurs' } },
     score: { fulltime: { home, away } },
   })
   const score = (...args: Parameters<typeof row>) => readRow(row(...args))[0].score
   assert.deepEqual(readRow(row('FT', 3, 1)), [
-    { kickoff: '2026-12-26T16:00:00+00:00', country: 'Mali', home_team: 'Derby Academie', away_team: 'Onze Créateurs', score: { home: 3, away: 1 } },
+    { id: 7, kickoff: '2026-12-26T16:00:00+00:00', country: 'Mali', home_team: 'Derby Academie', away_team: 'Onze Créateurs', score: { home: 3, away: 1 } },
   ])
   assert.deepEqual(score('AET', 1, 1), { home: 1, away: 1 })
   assert.deepEqual(score('PEN', 0, 0), { home: 0, away: 0 })
   for (const status of ['NS', '2H', 'HT', 'PST', 'CANC', 'ABD', 'AWD']) assert.equal(score(status, 3, 0), null, status)
   assert.equal(score('FT', null, null), null)
   assert.deepEqual(readRow({ ...row('FT', 1, 0), teams: { home: { name: '' }, away: { name: 'X' } } }), [])
+})
+
+test('KickoffAPI prices of one bookmaker need all three outcomes of the full match', () => {
+  const values = [{ value: 'Home', odd: '3.10' }, { value: 'Draw', odd: '2.54' }, { value: 'Away', odd: '2.55' }]
+  assert.deepEqual(readPriceRow({ betTypeId: 1, values }), [{ home: 3.1, draw: 2.54, away: 2.55 }])
+  assert.deepEqual(readPriceRow({ betTypeId: 3, values }), [], 'another bet')
+  assert.deepEqual(readPriceRow({ betTypeId: 1, values: values.slice(1) }), [])
+})
+
+test('past draws are found for leagues by key and by name, but never for a cup', () => {
+  const keys = ['Senegal: Ligue 1', 'Zimbabwe: Premier Soccer League', 'Kenya: Super League', 'Kenya: Premier League Cup', 'Zimbabwe: Division One', 'x']
+  const known = pastResults(keys)
+  assert.deepEqual(Object.keys(known), keys.slice(0, 3))
+  assert.deepEqual(known['Senegal: Ligue 1'], { draws: 252, matches: 600 })
 })
 
 test('a key that was copied with its dots is not complete', () => {
