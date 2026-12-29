@@ -45,6 +45,7 @@ today). Each run:
 | `lib/source-bsd.ts` | The second source, [Bzzoiro Sports Data](https://sports.bzzoiro.com): 25 more leagues, including Morocco, Tunisia, Nigeria and Angola, and the CAF Champions League |
 | `lib/source-oddspapi.ts` | The third source, [OddsPapi](https://oddspapi.io): leagues from all over the world that the first two do not have, such as Ghana, Algeria and Iran |
 | `lib/more-prices.ts` | Asks KickoffAPI for the prices of more bookmakers for the 25 likeliest draws of OddsPapi, because one bookmaker alone can be off |
+| `lib/tickets.ts`, `lib/save-tickets.ts` | The daily tickets on `/tickets`: total odds of about 2, 3, 4 and 5, from teams to win. They use the matches and scores the job already has |
 | `lib/world-scores.ts` | The free sources for scores of nearly every league in the world: [KickoffAPI](https://kickoffapi.com), and [GOAL API](https://goal-api.com) for what it does not have |
 | `lib/team-names.ts` | Recognises the same match in two sources that write the team names differently |
 | `lib/typed-matches.ts`, `lib/my-matches.ts` | Matches typed in on `/check`: reading them, saving them and filling in their scores |

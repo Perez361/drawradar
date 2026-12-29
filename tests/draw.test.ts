@@ -13,6 +13,7 @@ import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
 import { goalsPerMatch, tipScore } from '../lib/score-tip.ts'
 import { findMatch, findSameMatch, haveSameTeams, isSameMatch } from '../lib/team-names.ts'
+import { buildTickets, ticketOutcome, totalOdds, winChance, type TicketMatch } from '../lib/tickets.ts'
 import { parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
@@ -589,4 +590,38 @@ test('countries are recognised under the names that other sources use', () => {
   ]) assert.ok(same(ours, theirs), `${ours} = ${theirs}`)
   assert.ok(!same('Congo', 'Congo DR'))
   assert.ok(!same('Ireland', 'Northern Ireland'))
+})
+
+const ticketMatch = (id: string, homeOdds: number, margin = 1.05): TicketMatch => {
+  const fairHome = 1 / homeOdds / margin
+  return { id, kickoff: '2026-12-30T15:00:00Z', homeOdds, awayOdds: 1 / ((1 - fairHome) * 0.45) / margin, fairHome, fairAway: (1 - fairHome) * 0.45 }
+}
+
+test('tickets come close to 2, 3, 4 and 5, and no match is used twice', () => {
+  const tickets = buildTickets(Array.from({ length: 30 }, (_, i) => ticketMatch(`m${i}`, 1.2 + i / 25)))
+  assert.deepEqual(tickets.map((t) => t.target), [2, 3, 4, 5])
+  for (const { target, games } of tickets) {
+    assert.ok(games.length === 2 || games.length === 3)
+    assert.ok(totalOdds(games) >= target * 0.97 && totalOdds(games) <= target * 1.12, `${target}: ${totalOdds(games)}`)
+  }
+  const ids = tickets.flatMap((t) => t.games.map((g) => g.id))
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+test('a ticket prefers odds with a small margin, and stays away when nothing fits', () => {
+  const fair = ['a', 'b'].map((id) => ticketMatch(id, 1.42, 1.03))
+  const dear = ['c', 'd', 'e'].map((id) => ticketMatch(id, 1.42, 1.12))
+  assert.deepEqual(buildTickets([...dear, ...fair], [2])[0].games.map((g) => g.id), ['a', 'b'])
+  assert.deepEqual(buildTickets([ticketMatch('a', 1.4)]), [])
+  assert.deepEqual(buildTickets([]), [])
+  assert.ok(winChance(0.7) > 0.7 && winChance(0.3) < 0.3)
+})
+
+test('one lost game loses the ticket, and a postponed game does not count', () => {
+  const outcome = (...games: Array<'won' | 'lost' | 'void' | null>) => ticketOutcome(games.map((g) => ({ outcome: g })))
+  assert.equal(outcome('won', 'won'), 'won')
+  assert.equal(outcome('won', null), null)
+  assert.equal(outcome('lost', null), 'lost')
+  assert.equal(outcome('won', 'void'), 'won')
+  assert.equal(outcome('void', 'void'), 'void')
 })

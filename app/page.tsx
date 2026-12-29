@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import Footer from './components/Footer'
 import Header from './components/Header'
+import { DayTab, Notice } from './components/parts'
 import PickCard from './components/PickCard'
 import TrackRecord from './components/TrackRecord'
 import { addDays, clock, longDate, utcDate } from '@/lib/dates'
@@ -112,42 +113,13 @@ function Section({ title, note, picks, now }: { title: string; note: string; pic
   return (
     <section className="mb-8">
       <div className="flex items-baseline gap-3 mb-3">
-        <h2 className="text-lg font-bold" style={{ color: 'var(--radar-green)' }}>{title}</h2>
+        <h2 className="text-lg font-bold whitespace-nowrap" style={{ color: 'var(--radar-green)' }}>{title}</h2>
         <p className="text-xs" style={{ color: 'var(--radar-muted)' }}>{note}</p>
       </div>
       <div className="flex flex-col gap-3">
         {picks.map((p) => <PickCard key={p.match_id} pick={p} now={now} />)}
       </div>
     </section>
-  )
-}
-
-function DayTab({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? 'page' : undefined}
-      className="px-4 py-1.5 rounded text-sm font-medium"
-      style={{
-        background: active ? 'rgba(0,255,135,0.12)' : 'var(--radar-surface)',
-        color: active ? 'var(--radar-green)' : 'var(--radar-muted)',
-        border: `1px solid ${active ? 'rgba(0,255,135,0.3)' : 'var(--radar-border)'}`,
-      }}
-    >
-      {children}
-    </Link>
-  )
-}
-
-function Notice({ title, text }: { title: string; text: string }) {
-  return (
-    <div
-      className="rounded-xl p-10 text-center"
-      style={{ background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }}
-    >
-      <p className="text-lg mb-2">{title}</p>
-      <p className="text-sm" style={{ color: 'var(--radar-muted)' }}>{text}</p>
-    </div>
   )
 }
 

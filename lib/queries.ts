@@ -1,7 +1,18 @@
 // What the pages read from the database.
 
 import { addDays, utcDate } from './dates'
-import { allRows, db, must, type MatchRow, type MyMatchRow, type PickRow, type RunRow, type TierRecord } from './db'
+import {
+  allRows,
+  db,
+  must,
+  type MatchRow,
+  type MyMatchRow,
+  type PickRow,
+  type RunRow,
+  type TicketGameRow,
+  type TicketRecord,
+  type TierRecord,
+} from './db'
 import type { DrawModel } from './draw-model'
 import { STARTING_MODEL } from './leagues'
 import { MIN_DRAW_CHANCE } from './picks'
@@ -107,6 +118,36 @@ export async function getMatch(id: string): Promise<{ match: MatchRow; pick: Pic
     must(db().from('draw_picks').select('*').eq('match_id', id).order('pick_date', { ascending: false }).limit(1)),
   ])
   return matches[0] ? { match: matches[0] as MatchRow, pick: (picks[0] as PickRow) ?? null } : null
+}
+
+export interface TicketDay {
+  date: string
+  tickets: Array<{ target: number; games: TicketGameRow[] }>
+}
+
+/** The tickets of tomorrow and the two weeks before it, newest day first. */
+export async function getTicketDays(today = utcDate()): Promise<TicketDay[]> {
+  const games: TicketGameRow[] = await must(
+    db()
+      .from('draw_ticket_games')
+      .select('*')
+      .gte('ticket_date', addDays(today, -HISTORY_DAYS))
+      .order('ticket_date', { ascending: false })
+      .order('target')
+      .order('kickoff')
+      .order('match_id'),
+  )
+  const days = new Map<string, Map<number, TicketGameRow[]>>()
+  for (const g of games) {
+    const day = days.get(g.ticket_date) ?? new Map<number, TicketGameRow[]>()
+    day.set(g.target, [...(day.get(g.target) ?? []), g])
+    days.set(g.ticket_date, day)
+  }
+  return [...days].map(([date, day]) => ({ date, tickets: [...day].map(([target, rows]) => ({ target, games: rows })) }))
+}
+
+export async function getTicketRecord(): Promise<TicketRecord[]> {
+  return must(db().from('draw_ticket_record').select('*').order('target'))
 }
 
 /** The matches the owner saved on /check, newest day first. Supabase returns at most 1,000. */

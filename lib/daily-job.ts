@@ -5,6 +5,7 @@
 //   2. Learn from every finished match.
 //   3. Look up bookmaker prices for the next match day.
 //   4. Save the matches most likely to end in a draw, and a correct score for the best 3.
+//   5. Save the tickets with total odds of about 2, 3, 4 and 5, from teams to win.
 //
 // Every step can safely be repeated, so if one run fails, the next one catches up. Matches come
 // from three separate sources and scores from two more, and if one of them fails the others still work.
@@ -23,12 +24,12 @@ import { bsdScores, fillInMyScores, oddsPapiScores, type MatchesOn } from './my-
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { OddsPapi } from './oddspapi'
 import { choosePicks } from './picks'
-import type { MarketUpdate, Settled } from './save-matches'
+import { withoutDoubles, type MarketUpdate, type Settled } from './save-matches'
+import { saveTickets, settleTickets } from './save-tickets'
 import { goalsPerMatch, TIPPED_PICKS, tipScore, type ScoreTip } from './score-tip'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
 import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
-import { isSameMatch } from './team-names'
 import { saveWorldScores } from './world-scores'
 
 /** From this hour (UTC) the job prepares tomorrow's picks. Before it, today's. */
@@ -188,6 +189,11 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     const maxFromOddsPapi = affordablePicks(oddsPapi, now, world.some((api) => !problems.has(api)))
     const picks = await savePicks(supabase, date, model, version, now, cancelled, maxFromOddsPapi)
     notes.push(`${count(picks.total, 'pick')} for ${date}, chosen from ${count(picks.checked, 'match', 'matches')}.`)
+    const tickets = await attempt({}, 0, async () => {
+      await settleTickets(supabase, now)
+      return saveTickets(supabase, date, now, cancelled)
+    })
+    if (tickets) notes.push(`${count(tickets, 'ticket')} for ${date}.`)
     for (const problem of new Set(problems.values())) notes.push(`Problem: ${problem}`)
 
     const someSourceWorked = [oddsApi, bsd, oddsPapi].some((source) => source && !problems.has(source))
@@ -259,12 +265,6 @@ async function learnFromResults(
     supabase.from('draw_models').insert({ ...model, trained_on: finished }).select('version').single(),
   )
   return { model, version, trainedOn: finished, isNew: true }
-}
-
-/** A source that was down can add a match later that OddsPapi already gave us. Then its own is kept. */
-function withoutDoubles<T extends Pick<MatchRow, 'league' | 'kickoff' | 'home_team' | 'away_team'>>(matches: T[]): T[] {
-  const others = matches.filter((m) => !isOddsPapiLeague(m.league))
-  return matches.filter((m) => !isOddsPapiLeague(m.league) || !others.some((other) => isSameMatch(other, m)))
 }
 
 // ─── Picks ────────────────────────────────────────────────────────────────────

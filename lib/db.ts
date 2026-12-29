@@ -68,6 +68,32 @@ export interface MyMatchRow {
   is_draw: boolean | null
 }
 
+/** One game of a ticket. A ticket is all the games with the same date and target. */
+export interface TicketGameRow {
+  ticket_date: string
+  match_id: string
+  /** The total odds the ticket aims for. */
+  target: number
+  league: string
+  kickoff: string
+  home_team: string
+  away_team: string
+  /** The team that has to win. */
+  side: 'home' | 'away'
+  odds: number
+  chance: number
+  outcome: 'won' | 'lost' | 'void' | null
+  home_goals: number | null
+  away_goals: number | null
+}
+
+export interface TicketRecord {
+  target: number
+  settled: number
+  won: number
+  expected: number
+}
+
 export interface TierRecord {
   tier: number
   settled: number

@@ -5,6 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { HOUR_MS, utcDate } from './dates'
 import { allRows, must, type MatchRow, type PickRow } from './db'
 import type { MarketPrice } from './draw-model'
+import { isOddsPapiLeague } from './leagues'
+import { isSameMatch } from './team-names'
 
 /** Kick-off to final result, with some room for delays. */
 export const MATCH_MS = 2.25 * HOUR_MS
@@ -128,4 +130,10 @@ export async function knownMatches(
 
 export async function inBatches<T>(items: T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(work))
+}
+
+/** A source that was down can add a match later that OddsPapi already gave us. Then its own is kept. */
+export function withoutDoubles<T extends Pick<MatchRow, 'league' | 'kickoff' | 'home_team' | 'away_team'>>(matches: T[]): T[] {
+  const others = matches.filter((m) => !isOddsPapiLeague(m.league))
+  return matches.filter((m) => !isOddsPapiLeague(m.league) || !others.some((other) => isSameMatch(other, m)))
 }
