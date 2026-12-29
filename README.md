@@ -28,9 +28,11 @@ Senegal, Ethiopia or Tunisia, more draws end 0-0. In all others more end 1-1, wh
 today). Each run:
 
 1. saves the results of earlier picks, and of matches saved on `/check`
-2. re-learns the model from every finished match
+2. re-learns the model from every finished match, once there are 25 new ones. For 25 mostly African leagues it
+   starts from how often their last 600 matches ended in a draw (`PAST_RESULTS` in `lib/leagues.ts`)
 3. looks up bookmaker prices for the next match day
-4. saves the 10 most likely draws, and a correct score for the best 3
+4. saves the 10 most likely draws, and a correct score for the best 3. At most 3 come from one league, and at
+   most 2 of the Best 3
 
 | File | What it does |
 |---|---|

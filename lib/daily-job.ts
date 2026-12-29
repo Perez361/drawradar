@@ -17,7 +17,7 @@ import { learn, predictDraw, type DrawModel } from './draw-model'
 import { GoalApi } from './goal-api'
 import { isCompleteKey } from './keys'
 import { KickoffApi } from './kickoff-api'
-import { isOddsPapiLeague, STARTING_MODEL, usualGoals } from './leagues'
+import { isOddsPapiLeague, PAST_RESULTS, STARTING_MODEL, usualGoals } from './leagues'
 import { bsdScores, fillInMyScores, oddsPapiScores, type MatchesOn } from './my-matches'
 import { OddsApi, RESULTS_COST } from './odds-api'
 import { OddsPapi } from './oddspapi'
@@ -230,12 +230,11 @@ async function learnFromResults(
   const finished = total ?? 0
   if (finished - current.trainedOn < LEARN_EVERY) return { ...current, isNew: false }
 
-  const rows = await allRows<Pick<MatchRow, 'league' | 'fair_draw' | 'is_draw'>>(
+  const rows = await allRows<Pick<MatchRow, 'league' | 'kickoff' | 'home_team' | 'away_team' | 'fair_draw' | 'is_draw'>>(
     (from, to) =>
       supabase
         .from('draw_matches')
-        .select('league, fair_draw, is_draw')
-        .eq('status', 'finished')
+        .select('league, kickoff, home_team, away_team, fair_draw, is_draw')
         .order('kickoff', { ascending: false })
         .order('id')
         .range(from, to),
@@ -244,12 +243,19 @@ async function learnFromResults(
 
   const model = learn(
     STARTING_MODEL,
-    rows.map((r) => ({ league: r.league, fairDraw: r.fair_draw, isDraw: r.is_draw === true })),
+    withoutDoubles(rows).map((r) => ({ league: r.league, fairDraw: r.fair_draw, isDraw: r.is_draw })),
+    PAST_RESULTS,
   )
   const { version } = await must(
     supabase.from('draw_models').insert({ ...model, trained_on: finished }).select('version').single(),
   )
   return { model, version, trainedOn: finished, isNew: true }
+}
+
+/** A source that was down can add a match later that OddsPapi already gave us. Then its own is kept. */
+function withoutDoubles<T extends Pick<MatchRow, 'league' | 'kickoff' | 'home_team' | 'away_team'>>(matches: T[]): T[] {
+  const others = matches.filter((m) => !isOddsPapiLeague(m.league))
+  return matches.filter((m) => !isOddsPapiLeague(m.league) || !others.some((other) => isSameMatch(other, m)))
 }
 
 // ─── Picks ────────────────────────────────────────────────────────────────────
@@ -269,15 +275,12 @@ async function savePicks(
   const current: PickRow[] = await must(supabase.from('draw_picks').select('*').eq('pick_date', date))
   const byId = new Map(matches.map((m) => [m.id, m]))
   const chance = (m: MatchRow) => predictDraw(model, m.fair_draw, m.league)
-  // A source that was down can add a match later that OddsPapi already gave us. Then its own is kept.
-  const others = matches.filter((m) => !isOddsPapiLeague(m.league))
-  const isDouble = (m: MatchRow) => isOddsPapiLeague(m.league) && others.some((other) => isSameMatch(other, m))
 
   const { picks, dropped } = choosePicks(
-    matches
-      .filter((m) => m.status === 'scheduled' && !cancelled.has(m.id) && !isDouble(m))
-      .map((m) => ({ id: m.id, kickoff: m.kickoff, drawChance: chance(m), isCostly: isOddsPapiLeague(m.league) })),
-    current.map((p) => ({ id: p.match_id, kickoff: p.kickoff, rank: p.rank, isCostly: isOddsPapiLeague(p.league) })),
+    withoutDoubles(matches)
+      .filter((m) => m.status === 'scheduled' && !cancelled.has(m.id))
+      .map((m) => ({ id: m.id, league: m.league, kickoff: m.kickoff, drawChance: chance(m), isCostly: isOddsPapiLeague(m.league) })),
+    current.map((p) => ({ id: p.match_id, league: p.league, kickoff: p.kickoff, rank: p.rank, isCostly: isOddsPapiLeague(p.league) })),
     now,
     maxFromOddsPapi,
   )

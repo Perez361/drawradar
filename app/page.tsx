@@ -12,7 +12,7 @@ import { getDay, getLastGoodRun, getLastPickDate, getTrackRecord } from '@/lib/q
 export const dynamic = 'force-dynamic'
 
 const SECTIONS = [
-  { title: 'Best 3', note: 'The three most likely draws', from: 1, to: 3 },
+  { title: 'Best 3', note: 'The most likely draws, at most 2 from one league', from: 1, to: 3 },
   { title: 'Best 5', note: 'The three above, plus these two', from: 4, to: 5 },
   { title: 'Top 10', note: 'The five above, plus these', from: 6, to: 10 },
 ]
@@ -156,7 +156,7 @@ function HowItWorks() {
     `We collect bookmakers’ prices for ${Object.keys(LEAGUES).length} leagues, plus the leagues around the world that usually have the most draws.`,
     'We remove the bookmakers’ profit margin to find the real chance of a draw.',
     'We correct that with what past results have taught us, including leagues that draw more than their odds say.',
-    'The 10 most likely draws become the Top 10. The best of those make the Best 5 and Best 3.',
+    'The 10 most likely draws become the Top 10, with at most 3 from one league. The best of those make the Best 5 and Best 3.',
     'Each of the Best 3 also gets a correct score: 0–0 in leagues with few goals, and 1–1 in all others.',
   ]
   return (

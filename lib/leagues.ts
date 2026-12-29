@@ -19,7 +19,7 @@
 // Cups may not come from The Odds API, because its final score can include extra time. The other two
 // give the score after 90 minutes, which is when a draw counts.
 
-import type { DrawModel } from './draw-model'
+import type { DrawModel, PastResults } from './draw-model'
 
 export interface League {
   name: string
@@ -187,6 +187,43 @@ export function leagueOf(key: string): League {
   const [country] = key.split(': ', 1)
   return { name: key.slice(country.length + 2), country, flag: FLAGS.get(country) ?? '⚽' }
 }
+
+// ─── Draws ───────────────────────────────────────────────────────────────────
+
+/**
+ * How often matches of these leagues ended in a draw, from the newest 600 results of each on 27 December
+ * 2026 (GOAL API). It differs a lot: 42% in Senegal, and 24% in Ghana. Bookmakers know most of that, but
+ * not all of it.
+ */
+export const PAST_RESULTS: Record<string, PastResults> = Object.fromEntries(
+  Object.entries({
+    'Algeria: Ligue 1': 182,
+    'Algeria: Ligue 2': 149,
+    angola_girabola: 181,
+    'Cameroon: Elite One': 161,
+    'Egypt: 2. Division A': 205,
+    'Egypt: Premier League': 207,
+    'Ethiopia: Premier League': 229,
+    'Gambia: Division One': 233,
+    'Ghana: Premier League': 145,
+    'Iran: Azadegan League': 232,
+    'Iran: Pro League': 215,
+    'Iraq: Stars League': 179,
+    'Ivory Coast: Ligue 1': 176,
+    'Jordan: Jordan League': 146,
+    'Mali: Ligue 1': 184,
+    'Mauritania: Super D1': 197,
+    morocco_botola_pro: 189,
+    'Morocco: Botola Pro D2': 229,
+    nigeria_npfl: 155,
+    'Rwanda: Premier League': 177,
+    'Senegal: Ligue 1': 252,
+    'Tanzania: Premier League': 157,
+    tunisia_ligue_1: 177,
+    'Uganda: Premier League': 168,
+    'Zambia: Super League': 195,
+  }).map(([league, draws]) => [league, { draws, matches: 600 }]),
+)
 
 // ─── Goals ────────────────────────────────────────────────────────────────────
 

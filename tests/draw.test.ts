@@ -7,7 +7,7 @@ import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel }
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
 import { readRow, type KickoffRow } from '../lib/kickoff-api.ts'
-import { isOddsPapiLeague, leagueOf, oddsPapiLeague, usualGoals } from '../lib/leagues.ts'
+import { isOddsPapiLeague, leagueOf, oddsPapiLeague, PAST_RESULTS, usualGoals } from '../lib/leagues.ts'
 import { finalScore, pricesOf } from '../lib/odds-api.ts'
 import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
@@ -17,7 +17,7 @@ import { parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
 const now = new Date('2026-12-26T12:00:00Z')
-const match = (id: string, drawChance: number, kickoff = '2026-12-26T15:00:00Z'): Candidate => ({ id, drawChance, kickoff })
+const match = (id: string, drawChance: number, kickoff = '2026-12-26T15:00:00Z'): Candidate => ({ id, league: id, drawChance, kickoff })
 
 test('bookmaker margin is removed and one odd price does not matter', () => {
   const normal = { home: 2.5, draw: 3.2, away: 2.9 }
@@ -56,10 +56,29 @@ test('picks are the likeliest draws, and weak matches are skipped', () => {
   assert.equal(choosePicks(busy, [], now).picks.length, 10)
 })
 
+test('one league cannot fill the list: at most 2 in the Best 3, and 3 in the Top 10', () => {
+  const egypt = Array.from({ length: 8 }, (_, i) => ({ ...match(`egypt${i}`, 0.38 - i / 1000), league: 'Egypt' }))
+  const all = [...egypt, match('zambia', 0.34), match('uganda', 0.33)]
+  const ids = (current: CurrentPick[] = []) => choosePicks(all, current, now).picks.map((p) => `${p.rank} ${p.id}`)
+  assert.deepEqual(ids(), ['1 egypt0', '2 egypt1', '3 zambia', '4 egypt2', '5 uganda'])
+  const playing = { id: 'x', league: 'Egypt', kickoff: '2026-12-26T11:00:00Z', rank: 2 }
+  assert.deepEqual(ids([playing]), ['1 egypt0', '3 zambia', '4 egypt1', '5 uganda'], 'a match that is playing counts too')
+})
+
+test('a league that drew more often than its odds expect starts with a small plus', () => {
+  const priced = (league: string) => Array.from({ length: 10 }, () => ({ league, fairDraw: 0.3, isDraw: null }))
+  const model = learn(start, [...priced('Senegal: Ligue 1'), ...priced('Ghana: Premier League'), ...priced('new')], PAST_RESULTS)
+  const chance = (league: string) => predictDraw(model, 0.3, league)
+  assert.ok(chance('Senegal: Ligue 1') > chance('new') + 0.01)
+  assert.ok(chance('Ghana: Premier League') < chance('new') - 0.005)
+  assert.ok(chance('Senegal: Ligue 1') < 0.36, 'the odds still decide most of it')
+  assert.equal(model.intercept, start.intercept, 'matches without a result teach nothing else')
+})
+
 test('a pick is locked once its match has started, others can still be replaced', () => {
   const current = [
-    { id: 'started', kickoff: '2026-12-26T11:00:00Z', rank: 1 },
-    { id: 'weaker', kickoff: '2026-12-26T18:00:00Z', rank: 2 },
+    { id: 'started', league: 'x', kickoff: '2026-12-26T11:00:00Z', rank: 1 },
+    { id: 'weaker', league: 'y', kickoff: '2026-12-26T18:00:00Z', rank: 2 },
   ]
   const better = Array.from({ length: 9 }, (_, i) => match(`new${i}`, 0.4 - i / 100))
   const choice = choosePicks([...better, match('weaker', 0.27), match('late', 0.5, '2026-12-26T11:30:00Z')], current, now)
@@ -76,7 +95,7 @@ test('there are never more costly picks than allowed, and the ones already playi
   assert.deepEqual(chosen(), ['a', 'b', 'c', 'd', 'e'])
   assert.deepEqual(chosen(2), ['a', 'b', 'd', 'e'], 'the best ones stay')
   assert.deepEqual(chosen(0), ['d', 'e'])
-  const playing = { id: 'x', kickoff: '2026-12-26T11:00:00Z', rank: 1, isCostly: true }
+  const playing = { id: 'x', league: 'x', kickoff: '2026-12-26T11:00:00Z', rank: 1, isCostly: true }
   assert.deepEqual(chosen(2, [playing]), ['a', 'd', 'e'])
   assert.deepEqual(chosen(1, [playing]), ['d', 'e'])
 })
