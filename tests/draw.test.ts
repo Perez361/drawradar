@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import { BETS, betInfo, readBets, type BetPrice } from '../lib/bets.ts'
 import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
+import { convertBookmark, missingIn, pageFor, readAnyCode, readLegs, selectionsFor, splitStarted, type Leg } from '../lib/convert.ts'
+import { PAWA_BETS } from '../lib/pawa-bets.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
 import { readRow as readGoalRow } from '../lib/goal-api.ts'
 import { isCompleteKey } from '../lib/keys.ts'
@@ -655,4 +657,94 @@ test('one lost game loses the ticket, and a postponed game does not count', () =
   assert.equal(outcome('lost', null), 'lost')
   assert.equal(outcome('won', 'void'), 'won')
   assert.equal(outcome('void', 'void'), 'void')
+})
+
+const sportyAnswer = {
+  data: {
+    shareCode: '8AQ5M8',
+    ticket: {
+      selections: [
+        { eventId: 'sr:match:72221538', marketId: '1', outcomeId: '1' },
+        { eventId: 'sr:match:72221544', marketId: '18', specifier: 'total=1.5', outcomeId: '12' },
+        { eventId: 'vf:match:1', marketId: '1', outcomeId: '1' },
+      ],
+    },
+    outcomes: [
+      { eventId: 'sr:match:72221538', homeTeamName: 'Coventry City', awayTeamName: 'Brentford', estimateStartTime: 2000, sport: { id: 'sr:sport:1' }, markets: [{ id: '1', desc: '1X2', outcomes: [{ id: '1', desc: 'Home', odds: '4.51' }] }] },
+      { eventId: 'sr:match:72221544', homeTeamName: 'Fulham', awayTeamName: 'Arsenal', estimateStartTime: 1000, sport: { id: 'sr:sport:1' }, markets: [{ id: '18', specifier: 'total=1.5', desc: 'Over/Under', outcomes: [{ id: '12', desc: 'Over 1.5', odds: '1.29' }] }] },
+    ],
+  },
+}
+
+test('a SportyBet slip becomes an MSport slip with the same matches and bets', () => {
+  const legs = readLegs('sportybet', sportyAnswer)
+  assert.deepEqual(legs.map((l) => [l.teams, l.bet, l.odds]), [
+    ['Coventry City vs Brentford', '1X2: Home', 4.51],
+    ['Fulham vs Arsenal', 'Over/Under: Over 1.5', 1.29],
+  ], 'virtual matches are left out')
+  assert.deepEqual(selectionsFor('msport', legs)[1], { eventId: 'sr:match:72221544', marketId: 18, specifier: 'total=1.5', outcomeId: '12' })
+  assert.deepEqual(selectionsFor('sportybet', legs)[0], { eventId: 'sr:match:72221538', marketId: '1', specifier: null, outcomeId: '1' })
+
+  const event = { eventId: 'sr:match:72221538', homeTeam: 'Coventry', awayTeam: 'Brentford', startTime: 2000, sportId: 'sr:sport:1' }
+  const made = readLegs('msport', { data: { bettableBetSlip: [{ event, market: { id: 1, specifiers: '', description: '1x2' }, outcome: { id: '1', description: 'Home', odds: '4.45' } }] } })
+  assert.deepEqual(missingIn(legs, made, 'MSport').map((m) => [m.leg.teams, m.reason]), [['Fulham vs Arsenal', 'not at MSport']])
+  assert.deepEqual(splitStarted(legs, 1500).open.map((l) => l.teams), ['Coventry City vs Brentford'])
+  for (const nothing of [null, {}, { data: null }, { data: { bettableBetSlip: null } }]) {
+    assert.deepEqual(readLegs('msport', nothing), [])
+    assert.deepEqual(readLegs('sportybet', nothing), [])
+  }
+})
+
+test('codes are found in links and messages', () => {
+  assert.equal(readAnyCode(' b3bn5xy '), 'B3BN5XY')
+  assert.equal(readAnyCode('https://www.sportybet.com/gh/?shareCode=8AQ5M8&c=gh'), '8AQ5M8')
+  assert.equal(readAnyCode('Booking code: 1L7WX4G'), '1L7WX4G')
+  assert.equal(readAnyCode('hello there'), null)
+})
+
+test('no bet of betPawa is used twice', () => {
+  const pawa = PAWA_BETS.flatMap(([, market, outcomes]) => [market, ...Object.values(outcomes)])
+  assert.equal(new Set(pawa).size, pawa.length)
+  assert.equal(new Set(PAWA_BETS.map(([market]) => market)).size, PAWA_BETS.length)
+})
+
+test('the bookmark works on both sites, and only ever asks for booking codes', async () => {
+  const address = convertBookmark('https://drawradar.vercel.app/convert')
+  assert.ok(!/[\s"%#]/.test(address), 'Safari could change these')
+  const legs = readLegs('sportybet', sportyAnswer)
+  const visit = async (page: string) => {
+    const asked: string[] = []
+    const { host, hash } = new URL(page)
+    const place = { host, hash, href: '' }
+    // MSport refuses every slip with the Fulham match in it.
+    class XMLHttpRequest {
+      url = ''
+      responseText = ''
+      onload = () => {}
+      open(method: string, url: string) { this.url = url; asked.push(`${method} ${url}`) }
+      setRequestHeader() {}
+      send(body?: string) {
+        const isRefused = body?.includes('72221544')
+        this.responseText = JSON.stringify(body ? { data: isRefused ? null : { shareCode: 'NEW1234' } } : { ...sportyAnswer, secret: 'no' })
+        this.onload()
+      }
+    }
+    new Function('location', 'XMLHttpRequest', address.slice('javascript:'.length))(place, XMLHttpRequest)
+    for (let i = 0; i < 50 && !place.href; i++) await new Promise((done) => setTimeout(done, 2))
+    const answer = place.href.split('#answer=')[1]
+    return { asked, answer: answer ? JSON.parse(decodeURIComponent(answer)) : null }
+  }
+
+  const loaded = await visit(pageFor('sportybet', { c: 'gh', code: '8AQ5M8' }))
+  assert.deepEqual(loaded.asked, ['GET /api/gh/orders/share/8AQ5M8'])
+  assert.equal(readLegs('sportybet', loaded.answer.slip).length, 2)
+  assert.ok(!('secret' in loaded.answer.slip))
+
+  const made = await visit(pageFor('msport', { c: 'gh', selections: selectionsFor('msport', legs) }))
+  assert.equal(made.answer.code, 'NEW1234', 'without the refused match')
+  assert.ok(made.asked.every((a) => / \/api\/gh\/orders\/real-sports\/order\/share(\/NEW1234)?$/.test(a)), made.asked.join())
+
+  const evil = await visit(pageFor('sportybet', { c: 'gh/orders/place?', code: '../../../pay' } as { c: string; code: string }))
+  assert.deepEqual(evil.asked, ['GET /api/gh/orders/share/..%2F..%2F..%2Fpay'])
+  assert.deepEqual((await visit('https://www.sportybet.com/gh/m/')).asked, [])
 })

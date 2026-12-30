@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { hasAddon, openWithAddon } from './addon'
 import type { Reply } from './ask'
 import IphoneBookmark from './IphoneBookmark'
-import { linkTo, readCode, readSlip, safariLinkTo } from '@/lib/booking'
+import { bookmarkFor, linkTo, readCode, readSlip, safariLinkTo } from '@/lib/booking'
 
 const card = { background: 'var(--radar-surface)', border: '1px solid var(--radar-border)' }
 const field = { background: 'var(--radar-bg)', border: '1px solid var(--radar-border)', color: 'var(--radar-text)' }
@@ -109,7 +109,16 @@ export default function BookingCode({ settings, onMatches }: Props) {
       {note.message && (
         <p role="status" className="text-sm mt-3" style={{ color: note.ok ? '#00ff87' : '#f59e0b' }}>{note.message}</p>
       )}
-      {phone === 'iphone' && <IphoneBookmark />}
+      {phone === 'iphone' && (
+        <IphoneBookmark
+          title="Faster: no screenshots, with a bookmark in Safari"
+          addressFor={(origin) => bookmarkFor(`${origin}/check`)}
+          name="Check a match"
+        >
+          Then for every code: when SportyBet shows the games, tap the address bar and tap “Check a match”. The games
+          come here by themselves.
+        </IphoneBookmark>
+      )}
       {phone === 'android' && (
         <p className="text-sm mt-3 [@media(display-mode:standalone)]:hidden" style={{ color: 'var(--radar-muted)' }}>
           DrawRadar is not in your share menu yet? Install it once: in Chrome tap ⋮, then Add to Home screen, then Install.
