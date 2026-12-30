@@ -7,6 +7,7 @@
 //
 // This uses version 1 of their API, because only that one has the country and the score after 90 minutes.
 
+import type { OddsRow } from './bets'
 import type { BookPrice } from './draw-model'
 import type { WorldMatch } from './world-scores'
 
@@ -24,11 +25,6 @@ export interface KickoffRow {
   league: { country: string }
   teams: { home: { name: string }; away: { name: string } }
   score: { fulltime: { home: number | null; away: number | null } }
-}
-
-export interface KickoffPriceRow {
-  betTypeId: number
-  values: Array<{ value: string; odd: string }>
 }
 
 export interface KickoffMatch extends WorldMatch {
@@ -55,10 +51,9 @@ export class KickoffApi {
     return all
   }
 
-  /** The prices of every bookmaker that has this match. */
-  async prices(matchId: number): Promise<BookPrice[]> {
-    const rows = await this.get<KickoffPriceRow>('/odds', { fixture: String(matchId), bet: String(RESULT_BET) })
-    return rows.flatMap(readPriceRow)
+  /** The odds of every bookmaker that has this match, for every bet. */
+  async odds(matchId: number): Promise<OddsRow[]> {
+    return this.get<OddsRow>('/odds', { fixture: String(matchId) })
   }
 
   private async matchesOn(date: string): Promise<KickoffMatch[]> {
@@ -115,8 +110,8 @@ export function readRow(row: KickoffRow): KickoffMatch[] {
   ]
 }
 
-/** One bookmaker's prices, or nothing if they are for another bet or not complete. */
-export function readPriceRow({ betTypeId, values }: KickoffPriceRow): BookPrice[] {
+/** One bookmaker's prices for the result, or nothing if they are for another bet or not complete. */
+export function readPriceRow({ betTypeId, values }: OddsRow): BookPrice[] {
   if (betTypeId !== RESULT_BET) return []
   const priceOf = (outcome: string) => Number(values?.find((v) => v.value === outcome)?.odd)
   const [home, draw, away] = [priceOf('Home'), priceOf('Draw'), priceOf('Away')]

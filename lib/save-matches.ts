@@ -31,7 +31,7 @@ export interface MarketUpdate {
   cancelled: Set<string>
 }
 
-export type PricedMatch = Omit<MatchRow, 'status' | 'home_goals' | 'away_goals' | 'is_draw'>
+export type PricedMatch = Omit<MatchRow, 'bets' | 'status' | 'home_goals' | 'away_goals' | 'is_draw'>
 
 export function priced(
   match: { id: string; league: string; kickoff: string; home: string; away: string },

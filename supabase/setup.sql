@@ -26,6 +26,8 @@ create table if not exists public.draw_matches (
   is_draw     boolean,
   check (status <> 'finished' or is_draw is not null)
 );
+-- Odds for double chance, goals, handicaps and so on. Only matches that can be in a ticket have them.
+alter table public.draw_matches add column if not exists bets jsonb;
 create index if not exists draw_matches_by_date   on public.draw_matches (match_date);
 create index if not exists draw_matches_by_status on public.draw_matches (status, kickoff);
 
@@ -66,7 +68,7 @@ create table if not exists public.draw_ticket_games (
   kickoff      timestamptz not null,
   home_team    text not null,
   away_team    text not null,
-  side         text not null check (side in ('home', 'away')),
+  bet          text not null,
   odds         double precision not null check (odds > 1),
   chance       double precision not null check (chance > 0 and chance < 1),
   outcome      text check (outcome in ('won', 'lost', 'void')),
@@ -75,6 +77,17 @@ create table if not exists public.draw_ticket_games (
   created_at   timestamptz not null default now(),
   primary key (ticket_date, match_id)
 );
+-- On 29 December 2026 tickets only had teams to win, and this column was called "side".
+do $$
+begin
+  if exists (
+    select from information_schema.columns
+    where table_schema = 'public' and table_name = 'draw_ticket_games' and column_name = 'side'
+  ) then
+    alter table public.draw_ticket_games drop constraint if exists draw_ticket_games_side_check;
+    alter table public.draw_ticket_games rename column side to bet;
+  end if;
+end $$;
 create index if not exists draw_ticket_games_waiting on public.draw_ticket_games (kickoff) where outcome is null;
 
 -- What the model has learned. The newest row is the one in use.

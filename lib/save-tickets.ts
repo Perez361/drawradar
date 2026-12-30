@@ -2,10 +2,11 @@
 // already looked up, and so do the scores, so tickets cost no requests.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { betInfo } from './bets'
 import { DAY_MS } from './dates'
 import { allRows, must, type MatchRow, type TicketGameRow } from './db'
 import { MATCH_MS, withoutDoubles } from './save-matches'
-import { buildTickets, TARGETS, type Outcome } from './tickets'
+import { buildTickets, TARGETS } from './tickets'
 
 /** Without a score after this long, a game was not played, or no source knows it. */
 const GIVE_UP_MS = 5 * DAY_MS
@@ -33,7 +34,7 @@ export async function settleTickets(supabase: SupabaseClient, now: Date): Promis
       supabase
         .from('draw_ticket_games')
         .update({
-          outcome: match ? resultOf(game.side, match.home_goals!, match.away_goals!) : 'void',
+          outcome: !match ? 'void' : betInfo(game.bet).hasWon(match.home_goals!, match.away_goals!) ? 'won' : 'lost',
           home_goals: match?.home_goals ?? null,
           away_goals: match?.away_goals ?? null,
         })
@@ -42,10 +43,6 @@ export async function settleTickets(supabase: SupabaseClient, now: Date): Promis
         .select('match_id'),
     )
   }
-}
-
-function resultOf(side: 'home' | 'away', home: number, away: number): Outcome {
-  return (side === 'home' ? home > away : away > home) ? 'won' : 'lost'
 }
 
 /**
@@ -73,10 +70,11 @@ export async function saveTickets(
       .map((m) => ({
         id: m.id,
         kickoff: m.kickoff,
-        homeOdds: m.home_odds,
-        awayOdds: m.away_odds,
-        fairHome: m.fair_home,
-        fairAway: m.fair_away,
+        bets: [
+          { bet: 'home', odds: m.home_odds, fair: m.fair_home },
+          { bet: 'away', odds: m.away_odds, fair: m.fair_away },
+          ...(m.bets ?? []),
+        ],
       })),
     TARGETS.filter((target) => !locked.has(target)),
   )
@@ -86,7 +84,7 @@ export async function saveTickets(
   const rows = tickets.flatMap(({ target, games }) =>
     games.map((g) => {
       const { league, kickoff, home_team, away_team } = byId.get(g.id)!
-      return { ticket_date: date, match_id: g.id, target, league, kickoff, home_team, away_team, side: g.side, odds: g.odds, chance: g.chance }
+      return { ticket_date: date, match_id: g.id, target, league, kickoff, home_team, away_team, bet: g.bet, odds: g.odds, chance: g.chance }
     }),
   )
   if (rows.length) await must(supabase.from('draw_ticket_games').upsert(rows).select('match_id'))

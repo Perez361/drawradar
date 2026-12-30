@@ -1,6 +1,7 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { BETS, betInfo, readBets, type BetPrice } from '../lib/bets.ts'
 import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
@@ -13,7 +14,7 @@ import { readPrices, readScore, type OddsPapiPrices } from '../lib/oddspapi.ts'
 import { choosePicks, type Candidate, type CurrentPick } from '../lib/picks.ts'
 import { goalsPerMatch, tipScore } from '../lib/score-tip.ts'
 import { findMatch, findSameMatch, haveSameTeams, isSameMatch } from '../lib/team-names.ts'
-import { buildTickets, ticketOutcome, totalOdds, winChance, type TicketMatch } from '../lib/tickets.ts'
+import { buildTickets, ticketOutcome, totalOdds, type TicketMatch } from '../lib/tickets.ts'
 import { parseMatches } from '../lib/typed-matches.ts'
 
 const start: DrawModel = { intercept: -1.006, slope: 1.261, leagues: { italy_b: { shift: 0.05, weight: 900 } } }
@@ -592,29 +593,54 @@ test('countries are recognised under the names that other sources use', () => {
   assert.ok(!same('Ireland', 'Northern Ireland'))
 })
 
-const ticketMatch = (id: string, homeOdds: number, margin = 1.05): TicketMatch => {
-  const fairHome = 1 / homeOdds / margin
-  return { id, kickoff: '2026-12-30T15:00:00Z', homeOdds, awayOdds: 1 / ((1 - fairHome) * 0.45) / margin, fairHome, fairAway: (1 - fairHome) * 0.45 }
-}
+const ticketMatch = (id: string, bets: Array<[BetPrice['bet'], number]>, margin = 1.07): TicketMatch => ({
+  id, kickoff: '2026-12-30T15:00:00Z', bets: bets.map(([bet, odds]) => ({ bet, odds, fair: 1 / odds / margin })),
+})
 
-test('tickets come close to 2, 3, 4 and 5, and no match is used twice', () => {
-  const tickets = buildTickets(Array.from({ length: 30 }, (_, i) => ticketMatch(`m${i}`, 1.2 + i / 25)))
+test('tickets mix different kinds of bets, come close to their target, and use no match twice', () => {
+  const day = Array.from({ length: 40 }, (_, i) =>
+    ticketMatch(`m${i}`, [['home', 1.3 + i / 40], ['home_draw', 1.16 + i / 100], ['over_1.5', 1.2 + i / 90], ['away_scores', 1.25 + i / 80], ['home_-1.5', 1.8 + i / 50]]))
+  const tickets = buildTickets(day)
   assert.deepEqual(tickets.map((t) => t.target), [2, 3, 4, 5])
   for (const { target, games } of tickets) {
-    assert.ok(games.length === 2 || games.length === 3)
+    assert.ok(games.length === 3 || games.length === 4)
+    assert.equal(new Set(games.map((g) => betInfo(g.bet).kind)).size, games.length)
     assert.ok(totalOdds(games) >= target * 0.97 && totalOdds(games) <= target * 1.12, `${target}: ${totalOdds(games)}`)
   }
   const ids = tickets.flatMap((t) => t.games.map((g) => g.id))
   assert.equal(new Set(ids).size, ids.length)
 })
 
-test('a ticket prefers odds with a small margin, and stays away when nothing fits', () => {
-  const fair = ['a', 'b'].map((id) => ticketMatch(id, 1.42, 1.03))
-  const dear = ['c', 'd', 'e'].map((id) => ticketMatch(id, 1.42, 1.12))
+test('without other odds a ticket has teams to win, and it prefers a small margin', () => {
+  const fair = ['a', 'b'].map((id) => ticketMatch(id, [['home', 1.42]], 1.05))
+  const dear = ['c', 'd', 'e'].map((id) => ticketMatch(id, [['home', 1.42]], 1.12))
   assert.deepEqual(buildTickets([...dear, ...fair], [2])[0].games.map((g) => g.id), ['a', 'b'])
-  assert.deepEqual(buildTickets([ticketMatch('a', 1.4)]), [])
+  assert.deepEqual(buildTickets([ticketMatch('a', [['home', 1.4]])]), [])
   assert.deepEqual(buildTickets([]), [])
-  assert.ok(winChance(0.7) > 0.7 && winChance(0.3) < 0.3)
+})
+
+test('odds that are too good to be true are left out', () => {
+  const old = ['x', 'y'].map((id) => ticketMatch(id, [['home', 1.42]], 0.9))
+  assert.deepEqual(buildTickets(old, [2]), [])
+})
+
+test('every bet knows when it has won', () => {
+  const winners = (home: number, away: number) => (Object.keys(BETS) as Array<keyof typeof BETS>).filter((b) => betInfo(b).hasWon(home, away))
+  assert.deepEqual(winners(0, 0), ['home_draw', 'draw_away', 'under_3.5', 'home_+1.5', 'away_+1.5'])
+  assert.deepEqual(winners(2, 0), ['home', 'home_draw', 'home_away', 'over_1.5', 'under_3.5', 'home_scores', 'home_-1.5', 'home_+1.5'])
+  assert.deepEqual(winners(1, 2), ['away', 'draw_away', 'home_away', 'over_1.5', 'over_2.5', 'under_3.5', 'home_scores', 'away_scores', 'both_score', 'home_+1.5', 'away_+1.5'])
+})
+
+test('KickoffAPI odds: a handicap line is always the home team\'s, and 3 bookmakers are needed', () => {
+  const row = (betTypeId: number, odds: Record<string, string>) => ({ betTypeId, values: Object.entries(odds).map(([value, odd]) => ({ value, odd })) })
+  const handicap = row(4, { 'Home -1.5': '2.60', 'Away -1.5': '1.42' })
+  const doubleChance = row(12, { 'Home/Draw': '1.17', 'Home/Away': '1.21', 'Draw/Away': '2.21' })
+  const rows = [handicap, handicap, handicap, doubleChance, doubleChance, doubleChance, row(5, { 'Over 1.5': '1.17', 'Under 1.5': '4.2' })]
+  const found = Object.fromEntries(readBets(rows).map((b) => [b.bet, b]))
+  assert.deepEqual(Object.keys(found).sort(), ['away_+1.5', 'draw_away', 'home_-1.5', 'home_away', 'home_draw'])
+  assert.equal(found['away_+1.5'].odds, 1.42)
+  assert.ok(Math.abs(found['home_-1.5'].fair + found['away_+1.5'].fair - 1) < 0.001)
+  assert.ok(Math.abs(found.home_draw.fair + found.draw_away.fair + found.home_away.fair - 2) < 0.001)
 })
 
 test('one lost game loses the ticket, and a postponed game does not count', () => {

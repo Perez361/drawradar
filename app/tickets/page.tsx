@@ -3,6 +3,7 @@ import Link from 'next/link'
 import Footer from '../components/Footer'
 import Header from '../components/Header'
 import { DayTab, Notice } from '../components/parts'
+import { betHint, betInfo } from '@/lib/bets'
 import { addDays, clock, longDate, utcDate } from '@/lib/dates'
 import type { TicketGameRow, TicketRecord } from '@/lib/db'
 import { leagueOf } from '@/lib/leagues'
@@ -60,7 +61,7 @@ function Tickets({ days, record, now, wantTomorrow }: Awaited<ReturnType<typeof 
       <p className="text-sm mb-1" style={{ color: 'var(--radar-muted)' }}>{longDate(date)}</p>
       <h1 className="text-2xl sm:text-3xl font-bold mb-2 tracking-tight">{date === today ? 'Today’s' : 'Tomorrow’s'} tickets</h1>
       <p className="text-sm mb-5" style={{ color: 'var(--radar-muted)' }}>
-        Every game is a team to win. A ticket can still change until its first game starts.
+        Wins, double chance, goals and handicaps, but no draws. A ticket can still change until its first game starts.
       </p>
       {has(today) && has(tomorrow) && (
         <div className="flex gap-2 mb-6">
@@ -114,7 +115,7 @@ const outcomeColor = (outcome: 'won' | 'lost' | 'void') => (outcome === 'won' ? 
 
 function Game({ game, now }: { game: TicketGameRow; now: number }) {
   const league = leagueOf(game.league)
-  const team = game.side === 'home' ? game.home_team : game.away_team
+  const hint = betHint(game.bet)
   const result =
     game.outcome === 'void' ? 'Postponed'
     : game.outcome ? `${game.outcome === 'won' ? '✓' : '✗'} ${game.home_goals}–${game.away_goals}`
@@ -128,9 +129,10 @@ function Game({ game, now }: { game: TicketGameRow; now: number }) {
         </p>
         <p className="text-sm">{game.home_team} <span style={{ color: 'var(--radar-muted)' }}>vs</span> {game.away_team}</p>
         <p className="text-sm font-semibold mt-1 flex justify-between gap-3">
-          <span>{team} to win</span>
+          <span>{betInfo(game.bet).label(game.home_team, game.away_team)}</span>
           <span className="tabular-nums">{game.odds.toFixed(2)}</span>
         </p>
+        {hint && <p className="text-xs mt-0.5" style={{ color: 'var(--radar-muted)' }}>{hint}</p>}
         {result && (
           <p className="text-sm font-semibold mt-1" style={{ color: game.outcome ? outcomeColor(game.outcome) : GREY }}>{result}</p>
         )}
@@ -172,8 +174,11 @@ function EarlierDay({ date, tickets }: TicketDay) {
               <span className="flex-1 min-w-0">
                 {games.map((g) => (
                   <span key={g.match_id} className="block">
-                    {g.side === 'home' ? g.home_team : g.away_team} to win{' '}
-                    <span style={{ color: g.outcome ? outcomeColor(g.outcome) : GREY }}>
+                    {betInfo(g.bet).label(g.home_team, g.away_team)}{' '}
+                    {['goals', 'both score'].includes(betInfo(g.bet).kind) && (
+                      <span style={{ color: 'var(--radar-muted)' }}>({g.home_team} vs {g.away_team}) </span>
+                    )}
+                    <span className="whitespace-nowrap" style={{ color: g.outcome ? outcomeColor(g.outcome) : GREY }}>
                       {g.outcome === 'void' ? 'postponed' : g.outcome ? `${g.outcome === 'won' ? '✓' : '✗'} ${g.home_goals}–${g.away_goals}` : ''}
                     </span>
                   </span>
@@ -193,8 +198,8 @@ function EarlierDay({ date, tickets }: TicketDay) {
 function HowItWorks() {
   const steps = [
     'We take the bookmakers’ odds of every match we look up, and remove their profit margin.',
-    'We look for teams whose chance to win is high for their odds. These are mostly favourites.',
-    'We combine 2 or 3 of them, until the total odds are close to 2, 3, 4 or 5. No game is in two tickets.',
+    'We do that for wins, double chance, over and under, a team to score, both teams to score, and handicaps. Then we look for bets with a high chance for their odds.',
+    'We combine 3 or 4 different kinds of bets, until the total odds are close to 2, 3, 4 or 5. No game is in two tickets.',
   ]
   return (
     <section className="mt-12 rounded-xl p-6" style={card}>
@@ -203,8 +208,9 @@ function HowItWorks() {
         {steps.map((s) => <li key={s}>{s}</li>)}
       </ol>
       <p className="text-sm mt-4" style={{ color: '#a8b3c2' }}>
-        In a test on 716 past match days, the tickets won this often: 48% with 2 odds, 33% with 3, 19% with 4 and
-        20% with 5. The odds at your bookmaker can be a little different.
+        In a test on 716 past match days, the tickets won this often: 45% with 2 odds, 30% with 3, 21% with 4 and
+        19% with 5. For most bets we had to estimate the old odds. If a day has too few odds, a ticket only has teams
+        to win. The odds at your bookmaker can be a little different.
       </p>
     </section>
   )

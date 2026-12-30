@@ -2,6 +2,7 @@
 // The tables are created by supabase/setup.sql.
 
 import { createClient, type PostgrestError, type SupabaseClient } from '@supabase/supabase-js'
+import type { Bet, BetPrice } from './bets'
 
 export interface MatchRow {
   id: string
@@ -17,6 +18,8 @@ export interface MatchRow {
   fair_draw: number
   fair_away: number
   books: number
+  /** The odds of other bets, for tickets. Only some matches have them. */
+  bets: BetPrice[] | null
   status: 'scheduled' | 'finished' | 'no_result'
   home_goals: number | null
   away_goals: number | null
@@ -78,8 +81,7 @@ export interface TicketGameRow {
   kickoff: string
   home_team: string
   away_team: string
-  /** The team that has to win. */
-  side: 'home' | 'away'
+  bet: Bet
   odds: number
   chance: number
   outcome: 'won' | 'lost' | 'void' | null

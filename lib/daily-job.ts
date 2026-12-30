@@ -5,7 +5,7 @@
 //   2. Learn from every finished match.
 //   3. Look up bookmaker prices for the next match day.
 //   4. Save the matches most likely to end in a draw, and a correct score for the best 3.
-//   5. Save the tickets with total odds of about 2, 3, 4 and 5, from teams to win.
+//   5. Save the tickets with total odds of about 2, 3, 4 and 5.
 //
 // Every step can safely be repeated, so if one run fails, the next one catches up. Matches come
 // from three separate sources and scores from two more, and if one of them fails the others still work.
@@ -182,7 +182,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       const compared = problems.has(kickoff)
         ? 0
         : await attempt({}, 0, () => lookUpMorePrices(supabase, kickoff, date, model, now))
-      if (compared) notes.push(`Compared more bookmakers for ${count(compared, 'match', 'matches')}.`)
+      if (compared) notes.push(`Looked up more odds for ${count(compared, 'match', 'matches')}.`)
     }
 
     const cancelled = new Set(markets.flatMap((m) => [...m.cancelled]))
