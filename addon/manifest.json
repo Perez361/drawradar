@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "DrawRadar codes",
-  "description": "Opens a SportyBet booking code in your own browser and shows its games on DrawRadar.",
-  "version": "1.0",
+  "description": "Reads and makes booking codes of SportyBet and MSport in your own browser, for DrawRadar.",
+  "version": "2.0",
   "minimum_chrome_version": "110",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvRH3FEYvU3sOf4nFa1ZJ8d6EUeQQbUfPMCtA4qbLXQimkRthvu2FEVzgLJMB518tm1+C4j5sEhezbD+D7YvQ2lxsszegPusmRbz8VwEP2q+2MG3SykpdqF4kjo9SE/ez1N2mMXkhGCZtiRCuVDrvdeSLlwZXv4RClsVLbRGtf3FTL6xFmSdda163WHv/Y/npBwqLRDplvwrwQP8Rn5Tt/4H48fb0tu2SZ2PhrR3M5GzPmKZVnIfBJRzUrnVWCCahJDYa+pE+J19mm2Ty59lUlEvqBZ7z/Ypv/U6EIIfN6bfjkVkwfa0UbIb4UugehYMS7wv+bgFfb5fDO3KpyadAyQIDAQAB",
   "icons": { "128": "icon.png" },
   "externally_connectable": { "matches": ["https://drawradar.vercel.app/*"] },
+  "host_permissions": ["https://www.sportybet.com/*", "https://www.msport.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["https://www.sportybet.com/*shareCode=*"], "js": ["read-slip.js"], "run_at": "document_start" }

@@ -28,6 +28,7 @@ export default function Header() {
         <Link href="/" className="hover:text-white transition-colors">Picks</Link>
         <Link href="/tickets" className="hover:text-white transition-colors">Tickets</Link>
         <Link href="/check" className="hover:text-white transition-colors">Check<span className="hidden sm:inline"> a match</span></Link>
+        <Link href="/convert" className="hover:text-white transition-colors">Convert<span className="hidden sm:inline"> a code</span></Link>
         <Link href="/history" className="hover:text-white transition-colors"><span className="hidden sm:inline">Track </span><span className="capitalize sm:lowercase">record</span></Link>
         <Link href="/#how-it-works" className="hover:text-white transition-colors hidden md:inline">How it works</Link>
         <button

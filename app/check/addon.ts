@@ -1,5 +1,6 @@
-// Talks to our own Chrome add-on, in the folder addon/. It opens a booking code at SportyBet in the
-// visitor's browser, and answers with the slip that SportyBet then makes.
+// Talks to our own Chrome add-on, in the folder addon/. It works with booking codes in the visitor's browser.
+
+import type { BrowserBookmaker } from '@/lib/convert'
 
 /** Chrome works this out from the key in addon/manifest.json. */
 const ADDON = 'obgkflaidmoooahnmpbjmhiedheenbbi'
@@ -24,3 +25,10 @@ export const hasAddon = async () => (await tell('hello')) === 'hello'
 /** The slip as SportyBet writes it down, for readSlip in lib/booking.ts. */
 export const openWithAddon = async (code: string, country: string) =>
   (await tell<{ slip: string }>({ code, country }))?.slip ?? null
+
+/** Older versions of the add-on can only read SportyBet codes. */
+export const canConvert = async () => Number(await tell('version')) >= 2
+
+/** What the bookmaker answers to a code, or to selections that need one. Null when it did not answer. */
+export const askWithAddon = async (at: BrowserBookmaker, country: string, ask: { code: string } | { selections: unknown[] }) =>
+  (await tell<{ answer: unknown }>({ at, country, ...ask }))?.answer ?? null
