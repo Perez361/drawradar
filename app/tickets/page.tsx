@@ -198,7 +198,7 @@ function EarlierDay({ date, tickets }: TicketDay) {
 function HowItWorks() {
   const steps = [
     'We take the bookmakers’ odds of every match we look up, and remove their profit margin.',
-    'We do that for wins, double chance, over and under, a team to score, both teams to score, and handicaps. Then we look for bets with a high chance for their odds.',
+    'We do that for wins, double chance, over 1.5 and 2.5 goals, a team to score, both teams to score, and handicaps. Then we look for bets with a high chance for their odds.',
     'We combine 3 or 4 different kinds of bets, until the total odds are close to 2, 3, 4 or 5. No game is in two tickets.',
   ]
   return (
@@ -208,8 +208,8 @@ function HowItWorks() {
         {steps.map((s) => <li key={s}>{s}</li>)}
       </ol>
       <p className="text-sm mt-4" style={{ color: '#a8b3c2' }}>
-        In a test on 716 past match days, the tickets won this often: 45% with 2 odds, 30% with 3, 21% with 4 and
-        19% with 5. For most bets we had to estimate the old odds. If a day has too few odds, a ticket only has teams
+        In a test on 716 past match days, the tickets won this often: 45% with 2 odds, 29% with 3, 21% with 4 and
+        18% with 5. For most bets we had to estimate the old odds. If a day has too few odds, a ticket only has teams
         to win. The odds at your bookmaker can be a little different.
       </p>
     </section>

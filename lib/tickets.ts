@@ -71,7 +71,7 @@ export function buildTickets(matches: TicketMatch[], targets: readonly number[] 
     .flatMap(({ id, kickoff, bets }) =>
       bets.map(({ bet, odds, fair }): TicketGame => ({ id, kickoff, bet, odds, chance: betChance(bet, fair) })),
     )
-    .filter((g) => g.odds >= MIN_ODDS && value(g) <= TOO_GOOD)
+    .filter((g) => g.bet !== 'under_3.5' && g.odds >= MIN_ODDS && value(g) <= TOO_GOOD)
     .sort((a, b) => value(b) - value(a) || a.id.localeCompare(b.id) || a.bet.localeCompare(b.bet))
   const used = new Set<string>()
 

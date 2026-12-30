@@ -619,6 +619,11 @@ test('without other odds a ticket has teams to win, and it prefers a small margi
   assert.deepEqual(buildTickets([]), [])
 })
 
+test('a new ticket never has an under bet, even if its odds were saved earlier', () => {
+  const day = Array.from({ length: 12 }, (_, i) => ticketMatch(`m${i}`, [['under_3.5', 1.42]], 1.02))
+  assert.deepEqual(buildTickets(day), [])
+})
+
 test('odds that are too good to be true are left out', () => {
   const old = ['x', 'y'].map((id) => ticketMatch(id, [['home', 1.42]], 0.9))
   assert.deepEqual(buildTickets(old, [2]), [])
