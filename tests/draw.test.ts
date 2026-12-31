@@ -626,6 +626,16 @@ test('a new ticket never has an under bet, even if its odds were saved earlier',
   assert.deepEqual(buildTickets(day), [])
 })
 
+test('a ticket takes SportyBet matches first, also when others are worth more', () => {
+  const matches = (name: string, worth: number, onSportyBet: boolean) =>
+    (['home', 'home_draw', 'over_1.5', 'away_scores'] as const).map((bet, i) => ({
+      ...ticketMatch(`${name}${i}`, [[bet, 1.2]], worth),
+      onSportyBet,
+    }))
+  const [ticket] = buildTickets([...matches('other', 1.04, false), ...matches('sporty', 1, true)], [2])
+  assert.ok(ticket.games.every((g) => g.id.startsWith('sporty')))
+})
+
 test('odds that are too good to be true are left out', () => {
   const old = ['x', 'y'].map((id) => ticketMatch(id, [['home', 1.42]], 0.9))
   assert.deepEqual(buildTickets(old, [2]), [])
