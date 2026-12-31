@@ -52,6 +52,12 @@ async function loadFromXbet(code: string): Promise<{ legs: Leg[]; leftOut: LeftO
   return res.json()
 }
 
+/** Our server looks the games up at 1xBet and makes a code. */
+async function makeAtXbet(legs: Leg[]): Promise<Result | { problem: string }> {
+  const res = await fetch('/api/1xbet', { method: 'POST', body: JSON.stringify({ legs }) })
+  return res.json()
+}
+
 /** A text for the visitor, unlike other errors. */
 class Problem extends Error {}
 const noAnswer = (at: Bookmaker) => new Problem(`${BOOKMAKERS[at]} did not answer. Wait a minute and try again.`)
@@ -135,7 +141,8 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     setJob(next)
     if (!next.legs.length) throw new Problem('All games of this code have started, or cannot be converted.')
     if (next.to === 'betpawa') return finish(next, ok(await makeAtPawa(next.legs)))
-    if (next.to === '1xbet' || (next.to === 'msport' && !addon)) return
+    if (next.to === '1xbet') return finish(next, ok(await makeAtXbet(next.legs)))
+    if (next.to === 'msport' && !addon) return
     try {
       finish(next, await makeCode(next.to, countryAt(next.to, country), next.legs, addon))
     } catch (error) {
@@ -182,7 +189,6 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     setJob(null)
     const code = readAnyCode(typed)
     if (!code) return setProblem('This is not a booking code. It has 5 to 10 letters and digits.')
-    if (to === '1xbet') return setProblem('1xBet codes cannot be made yet. Choose another bookmaker to convert to.')
     if (from === to) return setProblem('Choose two different bookmakers.')
     const first: Job = { from, to, code, legs: null, leftOut: [] }
     if (from === 'msport' && !withAddon) return leaveFor(from, first)
@@ -202,14 +208,14 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     })
   }
 
-  const waitsForTap = !busy && !result && job?.legs?.length && job.to !== 'betpawa' && !withAddon ? (job.to as BrowserBookmaker) : null
+  const waitsForTap = !busy && !result && job?.legs?.length && job.to !== 'betpawa' && job.to !== '1xbet' && !withAddon ? job.to : null
 
   return (
     <>
       <form className="rounded-xl p-4 sm:p-6 mb-6" style={card} onSubmit={(e) => { e.preventDefault(); start() }}>
         <div className="grid grid-cols-2 gap-3 mb-3">
           <Choice label="From" options={NAMES} value={from} onChange={setFrom} />
-          <Choice label="To" options={NAMES.filter(([key]) => key !== '1xbet')} value={to} onChange={setTo} />
+          <Choice label="To" options={NAMES} value={to} onChange={setTo} />
         </div>
         <label htmlFor="code" className="block text-sm mb-1" style={{ color: 'var(--radar-muted)' }}>{BOOKMAKERS[from]} code</label>
         <div className="flex flex-wrap gap-2">
