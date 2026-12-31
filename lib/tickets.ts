@@ -23,6 +23,7 @@ export interface TicketMatch {
   id: string
   kickoff: string
   bets: BetPrice[]
+  onSportyBet?: boolean
 }
 
 export interface TicketGame {
@@ -74,11 +75,13 @@ export function buildTickets(matches: TicketMatch[], targets: readonly number[] 
         .filter((g) => g.bet !== 'under_3.5' && g.bet !== 'both_score' && g.odds >= MIN_ODDS && value(g) <= TOO_GOOD)
     .sort((a, b) => value(b) - value(a) || a.id.localeCompare(b.id) || a.bet.localeCompare(b.bet))
   const used = new Set<string>()
+  const atSportyBet = new Set(matches.filter((m) => m.onSportyBet).map((m) => m.id))
+  const preferred = all.filter((g) => atSportyBet.has(g.id))
 
-  const find = (target: number, sizes: number[], isMixed: boolean) => {
+  const find = (from: TicketGame[], target: number, sizes: number[], isMixed: boolean) => {
     const found = sizes.flatMap((size) => {
       const usual = target ** (1 / size)
-      const fitting = all.filter((g) => !used.has(g.id) && g.odds >= usual * 0.8 && g.odds <= usual * 1.25)
+      const fitting = from.filter((g) => !used.has(g.id) && g.odds >= usual * 0.8 && g.odds <= usual * 1.25)
       const perKind = new Map<string, number>()
       const few = fitting.filter((g) => {
         const kind = isMixed ? kindOf(g) : ''
@@ -92,7 +95,9 @@ export function buildTickets(matches: TicketMatch[], targets: readonly number[] 
 
   const tickets: Ticket[] = []
   for (const target of targets) {
-    const games = find(target, MIXED_GAMES, true) ?? find(target, PLAIN_GAMES, false)
+    // SportyBet's matches first. Other matches only when those cannot make this ticket.
+    const build = (from: TicketGame[]) => find(from, target, MIXED_GAMES, true) ?? find(from, target, PLAIN_GAMES, false)
+    const games = build(preferred) ?? build(all)
     if (!games) continue
     for (const g of games) used.add(g.id)
     tickets.push({ target, games: [...games].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.id.localeCompare(b.id)) })

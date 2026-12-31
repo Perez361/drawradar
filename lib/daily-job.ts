@@ -29,7 +29,7 @@ import { saveTickets, settleTickets } from './save-tickets'
 import { goalsPerMatch, TIPPED_PICKS, tipScore, type ScoreTip } from './score-tip'
 import { lookUpBsdPrices, saveBsdResults } from './source-bsd'
 import { isOddsApiLeague, lookUpOddsApiPrices, saveOddsApiResults } from './source-odds-api'
-import { affordablePicks, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
+import { affordablePicks, findOnSportyBet, lookUpOddsPapiPrices, saveOddsPapiResults } from './source-oddspapi'
 import { saveWorldScores } from './world-scores'
 
 /** From this hour (UTC) the job prepares tomorrow's picks. Before it, today's. */
@@ -189,9 +189,13 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
     const maxFromOddsPapi = affordablePicks(oddsPapi, now, world.some((api) => !problems.has(api)))
     const picks = await savePicks(supabase, date, model, version, now, cancelled, maxFromOddsPapi)
     notes.push(`${count(picks.total, 'pick')} for ${date}, chosen from ${count(picks.checked, 'match', 'matches')}.`)
+    const onSportyBet = oddsPapi
+      ? await attempt({}, new Set<string>(), () => findOnSportyBet(supabase, oddsPapi, date, now))
+      : new Set<string>()
+    if (onSportyBet.size) notes.push(`Found ${count(onSportyBet.size, 'match', 'matches')} on SportyBet.`)
     const tickets = await attempt({}, 0, async () => {
       await settleTickets(supabase, now)
-      return saveTickets(supabase, date, now, cancelled)
+      return saveTickets(supabase, date, now, cancelled, onSportyBet)
     })
     if (tickets) notes.push(`${count(tickets, 'ticket')} for ${date}.`)
     for (const problem of new Set(problems.values())) notes.push(`Problem: ${problem}`)

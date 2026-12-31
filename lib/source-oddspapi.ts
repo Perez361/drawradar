@@ -11,7 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, DAY_MS, daysLeftInMonth, utcDate } from './dates'
 import { allRows, must, type MatchRow, type PickRow } from './db'
 import { combineBookmakers } from './draw-model'
-import { isOddsPapiLeague, ODDSPAPI_KEYS, oddsPapiLeague } from './leagues'
+import { isOddsPapiLeague, leagueOf, ODDSPAPI_KEYS, oddsPapiLeague } from './leagues'
 import { FINISHED, LEAGUES_PER_REQUEST, OddsPapiBlocked, UPCOMING, type OddsPapi, type OddsPapiMatch } from './oddspapi'
 import { MAX_PICKS } from './picks'
 import {
@@ -23,7 +23,7 @@ import {
   type Score,
   type Settled,
 } from './save-matches'
-import { isSameMatch } from './team-names'
+import { findSameMatch, isSameMatch } from './team-names'
 
 const FREE_PLAN_REQUESTS = 250
 /** How far back a pick can still get its result. */
@@ -160,6 +160,27 @@ export async function lookUpOddsPapiPrices(
   // Losing a few leagues is no reason to stop. Losing all of them is a real problem.
   if (problem && !added.size) throw problem
   return { added: added.size, skipped: order.length - lookedUp }
+}
+
+/** Requests of the month that are left for results and prices. */
+const KEPT_FROM_SPORTYBET = 10
+
+/** The ids of our upcoming matches on this day that SportyBet has too. Tickets take those first. */
+export async function findOnSportyBet(supabase: SupabaseClient, api: OddsPapi, date: string, now: Date): Promise<Set<string>> {
+  if ((api.requestsLeft ?? 0) <= KEPT_FROM_SPORTYBET) return new Set()
+  const ours = (
+    await allRows<MatchRow>((from, to) =>
+      supabase.from('draw_matches').select('*').eq('match_date', date).eq('status', 'scheduled').order('id').range(from, to),
+    )
+  ).filter((m) => Date.parse(m.kickoff) > now.getTime())
+  if (!ours.length) return new Set()
+  const theirs = (await api.sportyBetMatches(date, addDays(date, 1))).map((m) => ({
+    kickoff: m.startTime,
+    country: m.categoryName,
+    home_team: m.participant1Name,
+    away_team: m.participant2Name,
+  }))
+  return new Set(ours.filter((m) => findSameMatch({ ...m, country: leagueOf(m.league).country }, theirs)).map((m) => m.id))
 }
 
 /** True when this match day has been looked up already, or when there are no requests left. */

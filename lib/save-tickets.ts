@@ -54,6 +54,7 @@ export async function saveTickets(
   date: string,
   now: Date,
   cancelled: Set<string>,
+  onSportyBet = new Set<string>(),
 ): Promise<number> {
   const matches = await allRows<MatchRow>((from, to) =>
     supabase.from('draw_matches').select('*').eq('match_date', date).order('id').range(from, to),
@@ -70,6 +71,7 @@ export async function saveTickets(
       .map((m) => ({
         id: m.id,
         kickoff: m.kickoff,
+        onSportyBet: onSportyBet.has(m.id),
         bets: [
           { bet: 'home', odds: m.home_odds, fair: m.fair_home },
           { bet: 'away', odds: m.away_odds, fair: m.fair_away },

@@ -101,6 +101,13 @@ export class OddsPapi {
     return this.list.matches
   }
 
+  /** The matches of one day that SportyBet has prices for. Costs one request. */
+  async sportyBetMatches(from: string, before: string): Promise<OddsPapiMatch[]> {
+    const params = { sportId: FOOTBALL, from, to: before, bookmakers: 'sportybet' }
+    const matches = (await this.get<OddsPapiMatch[]>('/fixtures', params)) ?? []
+    return matches.filter((m) => isComplete(m) && m.hasOdds)
+  }
+
   /** Prices for the upcoming matches of at most 5 leagues, by the id of the match. */
   async prices(leagueIds: number[]): Promise<Map<string, BookPrice>> {
     const params = { tournamentIds: leagueIds.join(','), bookmaker: BOOKMAKER }
