@@ -198,7 +198,7 @@ function EarlierDay({ date, tickets }: TicketDay) {
 function HowItWorks() {
   const steps = [
     'We take the bookmakers’ odds of every match we look up, and remove their profit margin.',
-    'We do that for wins, double chance, over 1.5 and 2.5 goals, a team to score, both teams to score, and handicaps. Then we look for bets with a high chance for their odds.',
+        'We do that for wins, double chance, over 1.5 and 2.5 goals, a team to score, and handicaps. Then we look for bets with a high chance for their odds.',
     'We combine 3 or 4 different kinds of bets, until the total odds are close to 2, 3, 4 or 5. No game is in two tickets.',
   ]
   return (
