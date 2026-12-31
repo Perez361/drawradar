@@ -1,4 +1,7 @@
 {
+  "functions": {
+    "app/api/test-1xbet/route.ts": { "regions": ["cpt1"] }
+  },
   "crons": [
     { "path": "/api/trigger-predictions", "schedule": "0 23 * * *" },
     { "path": "/api/trigger-predictions", "schedule": "0 5 * * *" }
