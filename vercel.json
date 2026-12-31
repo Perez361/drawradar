@@ -1,6 +1,7 @@
 {
   "functions": {
-    "app/api/test-1xbet/route.ts": { "regions": ["cpt1"] }
+    "app/api/1xbet/route.ts": { "regions": ["cpt1"] },
+    "app/api/sportybet/route.ts": { "regions": ["cpt1"] }
   },
   "crons": [
     { "path": "/api/trigger-predictions", "schedule": "0 23 * * *" },
