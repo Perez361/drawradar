@@ -2,11 +2,11 @@
 // network code, so it can be tested on its own.
 //
 // SportyBet and MSport only answer a real browser, so our Chrome add-on or the bookmark asks them, on the
-// visitor's own device. betPawa also answers our server, see lib/betpawa.ts.
+// visitor's own device. betPawa and 1xBet answer our server, see lib/betpawa.ts and lib/xbet-api.ts.
 
 export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', betpawa: 'betPawa', '1xbet': '1xBet' } as const
 export type Bookmaker = keyof typeof BOOKMAKERS
-/** The two that the visitor's browser can ask. 1xBet codes can only be read, not made. */
+/** The two that the visitor's browser can ask. Our server asks the others. */
 export type BrowserBookmaker = Exclude<Bookmaker, 'betpawa' | '1xbet'>
 
 export const MAX_GAMES = 50
@@ -30,6 +30,21 @@ export interface LeftOut {
   leg: Leg
   reason: string
 }
+
+/** Checks games that came from the visitor's browser, because those can be anything. */
+export const areLegs = (legs: unknown): legs is Leg[] =>
+  Array.isArray(legs) &&
+  legs.length > 0 &&
+  legs.length <= MAX_GAMES &&
+  legs.every(
+    (l) =>
+      l &&
+      [l.match, l.market, l.line, l.outcome].every((part) => typeof part === 'string' && part.length < 60) &&
+      typeof l.teams === 'string' &&
+      l.teams.length < 200 &&
+      Number.isFinite(l.kickoff) &&
+      Math.abs(l.kickoff) < 8e15,
+  )
 
 export const keyOf = ({ match, market, line, outcome }: Leg) => [match, market, line, outcome].join('|')
 
