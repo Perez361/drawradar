@@ -20,7 +20,13 @@ async function ask(url: string, body?: unknown) {
 }
 
 export async function GET(request: Request) {
-  const code = new URL(request.url).searchParams.get('code') ?? ''
+  const params = new URL(request.url).searchParams
+  const sporty = params.get('sportybet')
+  if (sporty !== null) {
+    if (!/^[A-Za-z0-9]{5,10}$/.test(sporty)) return Response.json({ problem: 'This is not a SportyBet code.' }, { status: 400 })
+    return Response.json(await ask(`https://www.sportybet.com/api/gh/orders/share/${sporty.toUpperCase()}`))
+  }
+  const code = params.get('code') ?? ''
   if (!/^[A-Za-z0-9]{4,10}$/.test(code)) return Response.json({ problem: 'Add ?code= and a 1xBet code.' }, { status: 400 })
   const answers = await Promise.all(
     SITES.map(async (site) => ({
