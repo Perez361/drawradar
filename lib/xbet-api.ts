@@ -21,20 +21,36 @@ import {
 const BASE_URL = 'https://1xbet.com.gh/service-api'
 /** What the website sends along for Ghana. */
 const SITE = { cfView: '3', fcountry: '48', gr: '576', grMode: '4', lng: 'en', ref: '1' }
+/**
+ * What the website says about itself with every request. Without these, 1xBet refused the lists of matches with
+ * error 400. The website also sends "x-hd", a long value its own script makes. That is left out on purpose.
+ */
+const HEADERS = {
+  accept: 'application/json, text/plain, */*',
+  'content-type': 'application/json',
+  'is-srv': 'false',
+  'x-app-n': '__BETTING_APP__',
+  'x-requested-with': 'XMLHttpRequest',
+  'x-svc-source': '__BETTING_APP__',
+}
 /** Requests at the same time. */
 const AT_ONCE = 6
 
 async function ask<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(BASE_URL + path, {
     method: body ? 'POST' : 'GET',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    headers: HEADERS,
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
     signal: AbortSignal.timeout(8000),
   })
   // A block page has status 203 and is not JSON.
   const isJson = res.headers.get('content-type')?.includes('json')
-  if (!res.ok || !isJson) throw new Error(`1xBet answered ${path.split('?')[0]} with ${res.status}${isJson ? '' : ', not JSON'}.`)
+  if (!res.ok || !isJson) {
+    // The start of the answer says why.
+    const why = isJson ? (await res.text()).slice(0, 300) : 'not JSON'
+    throw new Error(`1xBet answered ${path.split('?')[0]} with ${res.status}: ${why}`)
+  }
   return (await res.json()) as T
 }
 
