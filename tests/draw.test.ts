@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { BETS, betInfo, readBets, type BetPrice } from '../lib/bets.ts'
 import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
-import { readXbet } from '../lib/xbet.ts'
+import { findXbetGame, partIn, readBet, readXbet, searchTexts, xbetBet, xbetPrice } from '../lib/xbet.ts'
 import { convertBookmark, missingIn, pageFor, readAnyCode, readLegs, selectionsFor, splitStarted, type Leg } from '../lib/convert.ts'
 import { PAWA_BETS } from '../lib/pawa-bets.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
@@ -762,10 +762,82 @@ test('the bookmark works on both sites, and only ever asks for booking codes', a
 
 test('a 1xBet code is paired with matches by team names and time, and other bets are left out', () => {
   const Start = Math.floor(Date.now() / 1000) + 86_400
-  const game = { SportId: 1, Coef: 2.1, Start, Opp1Eng: 'Kashima Antlers', Opp2Eng: 'Gamba Osaka' }
+  const game = { SportId: 1, GameId: 5, Coef: 2.1, Start, Opp1Eng: 'Kashima Antlers', Opp2Eng: 'Gamba Osaka' }
   const known = [{ match: '123', home_team: 'Kashima Antlers', away_team: 'Gamba Osaka', kickoff: new Date(Start * 1000).toISOString() }]
-  const found = readXbet({ Success: true, Value: { Events: [{ ...game, Type: 3 }, { ...game, Type: 9 }] } }, known)!
-  assert.deepEqual(found.legs.map((l) => [l.match, l.market, l.outcome]), [['123', '1', '3']])
-  assert.equal(found.leftOut[0].reason, 'this kind of bet cannot be converted yet')
+  const found = readXbet({ Success: true, Value: { Events: [
+    { ...game, Type: 3 },
+    { ...game, Type: 9, Param: 2.5 },
+    { ...game, Type: 731, Param: 1 },
+    { ...game, Type: 1, MainGameId: 4 },
+    { ...game, Type: 1, PeriodName: '1st half' },
+  ] } }, known)!
+  assert.deepEqual(found.legs.map((l) => [l.match, l.market, l.line, l.outcome]), [['123', '1', '', '3'], ['123', '18', 'total=2.5', '12']])
+  assert.deepEqual(found.leftOut.map((l) => l.reason), Array(3).fill('this kind of bet cannot be converted yet'))
   assert.equal(readXbet({ Success: false }, known), null)
+})
+
+test('bets are the same after going to 1xBet and back', () => {
+  const bet = (market: string, outcome: string, line = '') => ({ market, outcome, line })
+  assert.deepEqual(xbetBet(bet('16', '1715', 'hcp=-1.5')), { part: 'match', type: 8, param: 1.5 })
+  assert.deepEqual(xbetBet(bet('16', '1714', 'hcp=-1.5')), { part: 'match', type: 7, param: -1.5 })
+  assert.deepEqual(xbetBet(bet('16', '1715', 'hcp=0')), { part: 'match', type: 8, param: 0 })
+  const all = [
+    bet('1', '2'), bet('10', '9'), bet('10', '10'), bet('10', '11'), bet('11', '4'), bet('11', '5'), bet('29', '74'), bet('29', '76'),
+    bet('16', '1714', 'hcp=1.5'), bet('16', '1715', 'hcp=-1'), bet('18', '13', 'total=3.5'), bet('19', '12', 'total=0.5'), bet('20', '13', 'total=1.5'),
+    bet('60', '1'), bet('63', '9'), bet('64', '4'), bet('66', '1715', 'hcp=-1'), bet('68', '12', 'total=1.5'), bet('75', '74'),
+    bet('83', '3'), bet('90', '13', 'total=0.5'), bet('95', '76'), bet('162', '2'), bet('165', '1714', 'hcp=-1.5'),
+    bet('166', '12', 'total=9.5'), bet('167', '13', 'total=4.5'), bet('177', '12', 'total=4.5'),
+  ]
+  for (const one of all) {
+    const { part, type, param } = xbetBet(one)!
+    const { market, outcome, line } = readBet(type, param, part)!
+    assert.deepEqual({ market, outcome, line }, one)
+  }
+  for (const other of [bet('18', '12', 'total=2.25'), bet('16', '1714', 'hcp=-0.75'), bet('18', '12'), bet('1', '1', 'total=2.5'), bet('45', '274')]) assert.equal(xbetBet(other), null)
+})
+
+test('a match is found at 1xBet only if it is certain and real football', () => {
+  const startTs = 1798902000
+  const leg = {
+    match: '1', market: '1', line: '', outcome: '1', isFootball: true, kickoff: startTs * 1000, teams: 'Arsenal FC vs Ipswich Town', bet: '', odds: null,
+  }
+  const game = { id: 7, mainGameId: 7, startTs, opponent1: { fullName: 'Arsenal' }, opponent2: { fullName: 'Ipswich Town' } }
+  const women = { ...game, id: 8, mainGameId: 8, opponent1: { fullName: 'Arsenal (Women)' }, opponent2: { fullName: 'Ipswich Town (Women)' } }
+  const search = (games: Array<typeof game>, id = 1) => [{ sport: { id }, games }]
+  assert.equal(findXbetGame(leg, search([game, women])), 7)
+  assert.equal(findXbetGame(leg, search([women])), null)
+  assert.equal(findXbetGame(leg, search([game], 85)), null)
+  assert.equal(findXbetGame(leg, search([{ ...game, startTs: startTs + 86_400 }])), null)
+  assert.equal(findXbetGame(leg, search([{ ...game, mainGameId: 6 }])), null)
+  assert.equal(findXbetGame(leg, search([game, { ...game, id: 9, mainGameId: 9 }])), null)
+  assert.deepEqual(searchTexts(leg), ['Arsenal', 'Ipswich Town', 'Ipswich'])
+})
+
+test('the odds at 1xBet are those of the same line and part of the match, and not of a blocked bet', () => {
+  const groups = (...events: Array<{ type: number; parameter?: number; cf: number; blocked?: boolean }>) => ({ eventGroups: [{ events: [events] }] })
+  const markets = {
+    ...groups({ type: 9, parameter: 1.5, cf: 1.1 }, { type: 9, parameter: 2.5, cf: 1.43 }, { type: 7, cf: 1.01 }, { type: 1, cf: 2, blocked: true }),
+    subGamesForMainGame: [
+      { id: 2, period: 1, ...groups({ type: 1, cf: 1.5 }) },
+      { id: 3, gameTypeId: 2, ...groups({ type: 9, parameter: 9.5, cf: 1.8 }) },
+      { id: 4, gameTypeId: 95, period: 1, ...groups({ type: 1, cf: 9 }) },
+    ],
+  }
+  const price = (type: number, param: number, part: 'match' | '1st half' | 'corners' = 'match') => xbetPrice(markets, { part, type, param }, 1)
+  assert.deepEqual(price(9, 2.5), { game: 1, odds: 1.43 })
+  assert.deepEqual(price(7, 0), { game: 1, odds: 1.01 })
+  assert.deepEqual(price(1, 0, '1st half'), { game: 2, odds: 1.5 })
+  assert.deepEqual(price(9, 9.5, 'corners'), { game: 3, odds: 1.8 })
+  assert.equal(price(1, 0), null)
+  assert.equal(price(9, 3.5), null)
+  assert.deepEqual([2, 3, 4, 5].map((id) => partIn(markets, id)), ['1st half', 'corners', undefined, undefined])
+})
+
+test('a 1xBet code with a half or corners is read only when it is known which it is', () => {
+  const Start = Math.floor(Date.now() / 1000) + 86_400
+  const game = { SportId: 1, GameId: 8, MainGameId: 5, Coef: 2, Start, Opp1Eng: 'Kashima Antlers', Opp2Eng: 'Gamba Osaka' }
+  const known = [{ match: '123', home_team: 'Kashima Antlers', away_team: 'Gamba Osaka', kickoff: new Date(Start * 1000).toISOString() }]
+  const answer = { Success: true, Value: { Events: [{ ...game, Type: 9, Param: 9.5 }] } }
+  assert.deepEqual(readXbet(answer, known, new Map([[8, 'corners' as const]]))!.legs.map((l) => [l.market, l.line, l.outcome]), [['166', 'total=9.5', '12']])
+  assert.equal(readXbet(answer, known)!.legs.length, 0)
 })
