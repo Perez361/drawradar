@@ -4,10 +4,10 @@
 // SportyBet and MSport only answer a real browser, so our Chrome add-on or the bookmark asks them, on the
 // visitor's own device. betPawa also answers our server, see lib/betpawa.ts.
 
-export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', betpawa: 'betPawa' } as const
+export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', betpawa: 'betPawa', '1xbet': '1xBet' } as const
 export type Bookmaker = keyof typeof BOOKMAKERS
-/** The two that have to be asked from the visitor's browser. */
-export type BrowserBookmaker = Exclude<Bookmaker, 'betpawa'>
+/** The two that the visitor's browser can ask. 1xBet codes can only be read, not made. */
+export type BrowserBookmaker = Exclude<Bookmaker, 'betpawa' | '1xbet'>
 
 export const MAX_GAMES = 50
 

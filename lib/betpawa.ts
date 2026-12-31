@@ -3,6 +3,7 @@
 
 import { MAX_GAMES, missingIn, type LeftOut, type Leg } from './convert'
 import { PAWA_BETS } from './pawa-bets'
+import type { KnownMatch } from './xbet'
 
 const BASE_URL = 'https://www.betpawa.com.gh/api/sportsbook'
 const HEADERS = {
@@ -179,4 +180,13 @@ export async function makePawa(wanted: Leg[]): Promise<{ code: string | null; le
     legs: inCode.filter((l) => !missing.some((m) => m.leg === l)),
     leftOut: [...leftOut, ...missing],
   }
+}
+
+/** Coming matches with Sportradar's numbers, to recognise the games of another bookmaker. */
+export async function pawaMatches(): Promise<KnownMatch[]> {
+  return (await comingMatches()).flatMap((event) => {
+    const match = numberOf(event)
+    const [home_team, away_team] = event.name.split(/\s+(?:-|vs\.?)\s+/i)
+    return match && away_team ? [{ match, home_team, away_team, kickoff: event.startTime }] : []
+  })
 }
