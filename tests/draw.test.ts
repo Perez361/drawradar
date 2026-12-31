@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { BETS, betInfo, readBets, type BetPrice } from '../lib/bets.ts'
 import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
+import { readXbet } from '../lib/xbet.ts'
 import { convertBookmark, missingIn, pageFor, readAnyCode, readLegs, selectionsFor, splitStarted, type Leg } from '../lib/convert.ts'
 import { PAWA_BETS } from '../lib/pawa-bets.ts'
 import { chanceFromOdds, combineBookmakers, learn, predictDraw, type DrawModel } from '../lib/draw-model.ts'
@@ -757,4 +758,14 @@ test('the bookmark works on both sites, and only ever asks for booking codes', a
   const evil = await visit(pageFor('sportybet', { c: 'gh/orders/place?', code: '../../../pay' } as { c: string; code: string }))
   assert.deepEqual(evil.asked, ['GET /api/gh/orders/share/..%2F..%2F..%2Fpay'])
   assert.deepEqual((await visit('https://www.sportybet.com/gh/m/')).asked, [])
+})
+
+test('a 1xBet code is paired with matches by team names and time, and other bets are left out', () => {
+  const Start = Math.floor(Date.now() / 1000) + 86_400
+  const game = { SportId: 1, Coef: 2.1, Start, Opp1Eng: 'Kashima Antlers', Opp2Eng: 'Gamba Osaka' }
+  const known = [{ match: '123', home_team: 'Kashima Antlers', away_team: 'Gamba Osaka', kickoff: new Date(Start * 1000).toISOString() }]
+  const found = readXbet({ Success: true, Value: { Events: [{ ...game, Type: 3 }, { ...game, Type: 9 }] } }, known)!
+  assert.deepEqual(found.legs.map((l) => [l.match, l.market, l.outcome]), [['123', '1', '3']])
+  assert.equal(found.leftOut[0].reason, 'this kind of bet cannot be converted yet')
+  assert.equal(readXbet({ Success: false }, known), null)
 })
