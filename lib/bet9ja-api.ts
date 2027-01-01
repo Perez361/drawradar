@@ -94,8 +94,9 @@ async function lookUp(leg: Leg, request: Bet9jaRequest): Promise<Found | (LeftOu
     const event = C && GN && SG && game.O?.[bet.sid] !== undefined
       ? { D: { ...game, C, GN, SG } }
       : await getEvent(game.ID, request)
+    if (event.D?.ID !== game.ID || !event.D.O) throw new Error('Bet9ja did not return the requested event odds')
     const odds = bet9jaPrice(event, bet)
-    return odds ? { leg, bet, odds, event: event.D! } : { leg, reason: 'bet not at Bet9ja' }
+    return odds ? { leg, bet, odds, event: event.D } : { leg, reason: 'bet not at Bet9ja' }
   } catch (error) {
     console.error('[bet9ja]', error)
     return { leg, reason: 'could not look this match up at Bet9ja', lookupFailed: true }

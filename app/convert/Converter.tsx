@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { askBet9jaWithAddon, askWithAddon, canConvert, canMakeBet9ja } from '../check/addon'
 import IphoneBookmark from '../check/IphoneBookmark'
 import { loadFromPawa, makeAtPawa, matchBet9ja } from './actions'
-import { readCoupon } from '@/lib/bet9ja-browser'
+import { readCoupon, withPageReads } from '@/lib/bet9ja-browser'
 import {
   BOOKMAKERS,
   convertBookmark,
@@ -73,7 +73,7 @@ async function makeAtApi(at: OwnNumbers, legs: Leg[]): Promise<Result | { proble
   }
   const { makeBet9ja, Bet9jaLookupError } = await import('@/lib/bet9ja-api')
   try {
-    return await makeBet9ja(legs, askBet9jaWithAddon)
+    return await makeBet9ja(legs, withPageReads(askBet9jaWithAddon))
   } catch (error) {
     return { problem: error instanceof Bet9jaLookupError
       ? 'Bet9ja match lookup failed in the browser too. Please try again later.'
