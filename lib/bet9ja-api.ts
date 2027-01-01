@@ -146,9 +146,15 @@ export async function makeBet9ja(
   }
 
   // Bet9ja could leave out a game without saying so.
-  const coupon = await request<Bet9jaAnswer>(couponUrl(code)).catch(() => null)
-  let keys = Object.keys(coupon?.D?.O ?? {})
-  if (!keys.length && verify) keys = await verify(code).catch(() => [])
+  // A new code may not be readable at once, so the check is tried a few times.
+  let keys: string[] = []
+  for (const wait of [0, 1500, 3000]) {
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    const coupon = await request<Bet9jaAnswer>(couponUrl(code)).catch(() => null)
+    keys = Object.keys(coupon?.D?.O ?? {})
+    if (!keys.length && verify) keys = await verify(code).catch(() => [])
+    if (keys.length) break
+  }
   if (!keys.length) {
     // The booking succeeded. Never submit it twice or claim the picks were verified.
     return { code, unverified: true, legs: found.map(({ leg }) => ({ ...leg, odds: null })), leftOut }
