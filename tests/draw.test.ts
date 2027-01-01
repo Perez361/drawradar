@@ -854,3 +854,17 @@ test('the city that 1xBet adds to a club does not hide the match', () => {
   assert.equal(findXbetGame(leg('Al Nassr Club vs Al Riyadh SC'), search('Al Nassr', 'Al-Riyadh')), 7)
   assert.equal(findXbetGame(leg('Al Nassr Club vs Al Riyadh SC'), search('Al Nassr', 'Al-Hilal Riyadh')), null)
 })
+
+test('one team and the same time find a match whose other team is spelt in another way', () => {
+  const startTs = 1798902000
+  const leg = { match: '1', market: '1', line: '', outcome: '1', isFootball: true, kickoff: startTs * 1000, teams: 'Foo Rangers vs Borussia Monchengladbach', bet: '', odds: null }
+  const game = (id: number, home: string, away: string, at = startTs) => ({ id, startTs: at, opponent1: { fullName: home }, opponent2: { fullName: away } })
+  const find = (...games: Array<ReturnType<typeof game>>) => findXbetGame(leg, [{ sport: { id: 1 }, games }], true)
+  assert.equal(find(game(7, 'Foo Rangers', 'Gladbach')), 7)
+  assert.equal(find(game(7, 'Foo Rangers', 'Gladbach', startTs + 3600)), null)
+  assert.equal(find(game(7, 'Gladbach', 'Foo Rangers')), null)
+  assert.equal(find(game(7, 'Foo Rangers (Women)', 'Gladbach (Women)')), null)
+  assert.equal(find(game(7, 'Foo Rangers', 'Gladbach U19')), null)
+  assert.equal(find(game(7, 'Foo Rangers', 'Gladbach'), game(8, 'Foo Rangers', 'Mainz')), null)
+  assert.equal(find(game(7, 'Bar United', 'Gladbach')), null)
+})
