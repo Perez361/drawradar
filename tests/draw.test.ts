@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BETS, betInfo, readBets, type BetPrice } from '../lib/bets.ts'
+import { bet9jaBet, bet9jaPrice, bet9jaSlip, findBet9jaGame, inBet9jaCode, readBet9ja, readSid, type Bet9jaPick } from '../lib/bet9ja.ts'
 import { bookmarkFor, linkTo, readBooking, readCode, readFound, readSlip, safariLinkTo, sportyBetFor } from '../lib/booking.ts'
 import { readPrice } from '../lib/bsd-api.ts'
 import { findXbetGame, partIn, readBet, readXbet, searchTexts, xbetBet, xbetPrice } from '../lib/xbet.ts'
@@ -882,4 +883,67 @@ test('a mixed ticket beats wins only from SportyBet, and SportyBet still comes f
   assert.equal(new Set(ticket.games.map((g) => betInfo(g.bet).kind)).size, 3, 'not the two wins from SportyBet')
   assert.deepEqual(ids([...mix, ...mix.map((m) => ({ ...m, id: `sporty-${m.id}`, onSportyBet: true }))]), ['sporty-a', 'sporty-b', 'sporty-c'])
   assert.deepEqual(ids(wins), ['s1', 's2'])
+})
+
+test('Bet9ja bets are Sportradar bets, both ways', () => {
+  const both = (market: string, line: string, outcome: string, sid: string) => {
+    assert.equal(bet9jaBet({ market, line, outcome })?.sid, sid)
+    const read = readSid(sid)!
+    assert.deepEqual([read.market, read.line, read.outcome], [market, line, outcome], sid)
+  }
+  both('1', '', '2', 'S_1X2_X')
+  both('10', '', '9', 'S_DC_1X')
+  both('29', '', '74', 'S_GGNG_Y')
+  both('18', 'total=1.5', '12', 'S_OU@1.5_O')
+  both('68', 'total=0.5', '13', 'S_OU1T@0.5_U')
+  both('90', 'total=2.5', '12', 'S_OU2T@2.5_O')
+  both('14', 'hcp=1:0', '1711', 'S_1X2HND@1_1H')
+  both('14', 'hcp=0:2', '1713', 'S_1X2HND@-2_2H')
+  both('65', 'hcp=0:1', '1712', 'S_1X2HNDHT@-1_X')
+  both('16', 'hcp=-0.5', '1715', 'S_AH@-0.5_2')
+  both('19', 'total=1.5', '13', 'S_HAOU@1.5_UH')
+  both('70', 'total=0.5', '12', 'S_HA1HOU@0.5_AO')
+  both('166', 'total=9.5', '12', 'S_OUCORNERS@9.5_O')
+  both('168', 'total=4.5', '13', 'S_CORNERSAWAYOU@4.5_ACU')
+  both('173', '', '1', 'S_TEAMCORNER1T_1')
+  assert.equal(readSid('S_AH@-0.5_2')!.bet, 'Asian Handicap: Away +0.5')
+  assert.equal(bet9jaBet({ market: '18', line: 'total=2.25', outcome: '12' }), null)
+  assert.equal(bet9jaBet({ market: '26', line: '', outcome: '70' }), null)
+  assert.equal(readSid('S_AH@0.25_1'), null)
+  assert.equal(readSid('S_1X21_11'), null, '1UP is not the plain result')
+  assert.deepEqual(bet9jaBet({ market: '18', line: 'total=1.5', outcome: '12' }), {
+    sid: 'S_OU@1.5_O', market: 'Over/Under', sign: 'Over ', hnd: '1.5',
+  })
+})
+
+test('a Bet9ja code is read and matched by team names and time', () => {
+  const game = (E_NAME: string, E_ID: number) => ({ E_ID, E_NAME, V: '1.12', STARTDATEUTC: '2099-01-01T15:00:00Z', SPORT_ID: 1 })
+  const answer = { R: 'OK', D: { O: { '887404657$S_DC_1X': game('Swansea - Charlton', 887404657), '5$S_1X21_11': game('Foo - Bar', 5) } } }
+  const matches = [{ match: '42', home_team: 'Swansea City', away_team: 'Charlton Athletic', kickoff: '2099-01-01T15:00:00Z' }]
+  const { legs, leftOut } = readBet9ja(answer, matches)!
+  assert.deepEqual(legs.map((l) => [l.match, l.market, l.outcome, l.teams, l.odds]), [['42', '10', '9', 'Swansea vs Charlton', 1.12]])
+  assert.equal(leftOut[0].reason, 'this kind of bet cannot be converted yet')
+  assert.equal(readBet9ja({ R: 'FAIL' }, matches), null)
+})
+
+test('a Bet9ja match is found in its search, and a slip is written for it', () => {
+  const leg = {
+    match: '1', market: '1', line: '', outcome: '1', isFootball: true, kickoff: Date.parse('2099-01-02T13:00:00Z'),
+    teams: 'Rayo Vallecano vs Atletico Madrid', bet: '', odds: null,
+  }
+  const search = { D: { S: { '1': { E: [{ ID: 881825606, DS: 'Rayo Vallecano - Atl. Madrid', STARTDATEUTC: '2099-01-02T13:00:00Z' }] } } } }
+  assert.equal(findBet9jaGame(leg, [search]), 881825606)
+  assert.equal(findBet9jaGame(leg, [{ D: {} }]), null)
+
+  const event = { ID: 881825606, C: '1502', DS: 'Rayo Vallecano - Atl. Madrid', GN: 'LaLiga', SG: 'Spain', O: { S_1X2_1: '4.8', 'S_AH@-1_1': '1' } }
+  const bet = bet9jaBet(leg)!
+  assert.equal(bet9jaPrice({ D: event }, bet), '4.8')
+  assert.equal(bet9jaPrice({ D: event }, bet9jaBet({ market: '16', line: 'hcp=-1', outcome: '1714' })!), null, 'odds of 1 are closed')
+
+  const pick: Bet9jaPick = { event, bet, odds: '4.8' }
+  const slip = bet9jaSlip([pick])
+  assert.equal(slip.EVS['881825606$S_1X2_1'].eventName, 'Rayo Vallecano v Atl. Madrid')
+  assert.deepEqual(slip.BETS[0].ODDS, { '881825606$S_1X2_1': '4.8' })
+  assert.equal(inBet9jaCode({ D: { O: { '881825606$S_1X2_1': {} as never } } }, [pick]).size, 1)
+  assert.equal(inBet9jaCode({}, [pick]).size, 0)
 })
