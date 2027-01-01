@@ -8,6 +8,7 @@ import {
   BOOKMAKERS,
   convertBookmark,
   countryAt,
+  isBrowserBookmaker,
   MAX_GAMES,
   missingIn,
   pageFor,
@@ -46,15 +47,17 @@ interface Result {
 /** The visitor leaves this page for the bookmaker's, so what we were doing is kept in the browser. */
 const KEPT = 'drawradar-convert'
 
-/** Our server reads 1xBet codes and pairs their games with matches. */
-async function loadFromXbet(code: string): Promise<{ legs: Leg[]; leftOut: LeftOut[] } | { problem: string }> {
-  const res = await fetch(`/api/1xbet?code=${encodeURIComponent(code)}`)
+/** These number their matches in their own way. Our server reads their codes and pairs the games with matches. */
+type OwnNumbers = Extract<Bookmaker, '1xbet' | 'bet9ja'>
+
+async function loadFromApi(at: OwnNumbers, code: string): Promise<{ legs: Leg[]; leftOut: LeftOut[] } | { problem: string }> {
+  const res = await fetch(`/api/${at}?code=${encodeURIComponent(code)}`)
   return res.json()
 }
 
-/** Our server looks the games up at 1xBet and makes a code. */
-async function makeAtXbet(legs: Leg[]): Promise<Result | { problem: string }> {
-  const res = await fetch('/api/1xbet', { method: 'POST', body: JSON.stringify({ legs }) })
+/** Our server looks the games up there and makes a code. */
+async function makeAtApi(at: OwnNumbers, legs: Leg[]): Promise<Result | { problem: string }> {
+  const res = await fetch(`/api/${at}`, { method: 'POST', body: JSON.stringify({ legs }) })
   return res.json()
 }
 
@@ -139,7 +142,7 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     setJob(next)
     if (!next.legs.length) throw new Problem('All games of this code have started, or cannot be converted.')
     if (next.to === 'betpawa') return finish(next, ok(await makeAtPawa(next.legs)))
-    if (next.to === '1xbet') return finish(next, ok(await makeAtXbet(next.legs)))
+    if (next.to === '1xbet' || next.to === 'bet9ja') return finish(next, ok(await makeAtApi(next.to, next.legs)))
     try {
       finish(next, await makeCode(next.to, countryAt(next.to, country), next.legs, addon))
     } catch (error) {
@@ -189,8 +192,8 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     if (from === to) return setProblem('Choose two different bookmakers.')
     const first: Job = { from, to, code, legs: null, leftOut: [] }
     void run(async () => {
-      if (from === 'betpawa' || from === '1xbet') {
-        const found = ok(await (from === 'betpawa' ? loadFromPawa(code) : loadFromXbet(code)))
+      if (!isBrowserBookmaker(from)) {
+        const found = ok(await (from === 'betpawa' ? loadFromPawa(code) : loadFromApi(from, code)))
         return goOn(first, found.legs, found.leftOut, withAddon)
       }
       const answer = await ask(from, countryAt(from, country), { code }, withAddon)
@@ -204,7 +207,7 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     })
   }
 
-  const waitsForTap = !busy && !result && job?.legs?.length && job.to !== 'betpawa' && job.to !== '1xbet' && !withAddon ? job.to : null
+  const waitsForTap = !busy && !result && job?.legs?.length && isBrowserBookmaker(job.to) && !withAddon ? job.to : null
 
   return (
     <>
