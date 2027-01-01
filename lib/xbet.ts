@@ -162,14 +162,35 @@ export type XbetSearch = Array<{
   }>
 }>
 
+/** A game as a bookmaker lists it, under its own number. */
+export interface ListedGame extends Teams {
+  id: number
+  kickoff: string
+}
+
+/** The number of the leg's match in such a list, or null when it is not there or not certain. */
+export function pickGame(leg: Leg, games: ListedGame[], oneTeam = false): number | null {
+  const [home_team, away_team = ''] = leg.teams.split(' vs ')
+  const wanted = { home_team, away_team, kickoff: new Date(leg.kickoff).toISOString() }
+  const found = oneTeam ? byOneTeam(wanted, games) : games.filter((g) => isSameMatch(withMarks(wanted), withMarks(g)))
+  const ids = new Set(found.map((g) => g.id))
+  return ids.size === 1 ? found[0].id : null
+}
+
+/** The Sportradar number of a game that another bookmaker names, or "" when it is not certain. */
+export function knownMatch(game: Teams & { kickoff: string }, matches: KnownMatch[]): string {
+  const wanted = withMarks(game)
+  const sure = matches.filter((m) => isSameMatch(wanted, withMarks(m)))
+  const found = sure.length ? sure : byOneTeam(wanted, matches)
+  return found.length === 1 ? found[0].match : ''
+}
+
 /**
  * The number of a match in the search results, or null when it is not there or not certain. Real football only.
  * With \`oneTeam\`, one team's name and the time are enough. Only use that once every search has been made,
  * because a list that is not complete can hold another club of the same name and not the right one.
  */
 export function findXbetGame(leg: Leg, answer: XbetSearch, oneTeam = false): number | null {
-  const [home_team, away_team = ''] = leg.teams.split(' vs ')
-  const wanted = { home_team, away_team, kickoff: new Date(leg.kickoff).toISOString() }
   const games = (Array.isArray(answer) ? answer : [])
     .filter((s) => s.sport?.id === 1)
     .flatMap((s) => s.games ?? [])
@@ -180,9 +201,7 @@ export function findXbetGame(leg: Leg, answer: XbetSearch, oneTeam = false): num
       away_team: g.opponent2?.fullName ?? '',
       kickoff: new Date(g.startTs * 1000).toISOString(),
     }))
-  const found = oneTeam ? byOneTeam(wanted, games) : games.filter((g) => isSameMatch(withMarks(wanted), withMarks(g)))
-  const ids = new Set(found.map((g) => g.id))
-  return ids.size === 1 ? found[0].id : null
+  return pickGame(leg, games, oneTeam)
 }
 
 /** What to search for, the best first. 1xBet can leave out "FC", or write a part of a name in another way. */
@@ -247,10 +266,7 @@ export function readXbet(
     const isInside = (event.MainGameId ?? event.GameId) !== event.GameId
     const part = isInside ? parts.get(event.GameId) : !event.PeriodName && !event.GameType ? 'match' : undefined
     const bet = part ? readBet(event.Type, event.Param, part) : null
-    const wanted = withMarks({ home_team, away_team, kickoff: new Date(kickoff).toISOString() })
-    const sure = matches.filter((m) => isSameMatch(wanted, withMarks(m)))
-    const found = sure.length ? sure : byOneTeam(wanted, matches)
-    const match = found.length === 1 ? found[0].match : ''
+    const match = knownMatch({ home_team, away_team, kickoff: new Date(kickoff).toISOString() }, matches)
     const leg: Leg = {
       match,
       market: bet?.market ?? '',
