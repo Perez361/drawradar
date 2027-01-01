@@ -22,8 +22,8 @@ const BASE_URL = 'https://1xbet.com.gh/service-api'
 /** What the website sends along for Ghana. */
 const SITE = { cfView: '3', fcountry: '48', gr: '576', grMode: '4', lng: 'en', ref: '1' }
 /**
- * What the website says about itself with every request. Without these, 1xBet refused the lists of matches with
- * error 400. The website also sends "x-hd", a long value its own script makes. That is left out on purpose.
+ * What the website says about itself with every request. It also sends "x-hd", a long value its own script makes.
+ * That is left out on purpose.
  */
 const HEADERS = {
   accept: 'application/json, text/plain, */*',
@@ -33,6 +33,9 @@ const HEADERS = {
   'x-requested-with': 'XMLHttpRequest',
   'x-svc-source': '__BETTING_APP__',
 }
+/** An address as the website writes it: names in order, and commas as they are. */
+const address = (path: string, params: Record<string, string>) =>
+  `${path}?${new URLSearchParams(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : 1))).toString().replaceAll('%2C', ',')}`
 /** Requests at the same time. */
 const AT_ONCE = 6
 
@@ -56,7 +59,7 @@ async function ask<T>(path: string, body?: unknown): Promise<T> {
 
 /** The bets on a match. 1xBet sends only the first 250 of them, so there are shorter lists for some kinds. */
 const getMarkets = (game: number, marketType = '1') =>
-  ask<XbetMarkets>(`/main-line-feed/v3/gameEvents?${new URLSearchParams({ ...SITE, countEvents: '250', gameId: String(game), marketType })}`)
+  ask<XbetMarkets>(address('/main-line-feed/v3/gameEvents', { ...SITE, countEvents: '250', gameId: String(game), marketType }))
 
 /** 1xBet's numbers of its lists: all bets, totals and handicaps. */
 function listsFor({ type }: XbetBet): string[] {
@@ -93,9 +96,9 @@ type Games = NonNullable<XbetSearch[number]['games']>
 async function comingGames(): Promise<XbetSearch> {
   // The website asks for 40. A longer list saves searching, if 1xBet gives it.
   for (const count of ['1000', '40']) {
-    const query = new URLSearchParams({ ...SITE, count, country: '48', selectedMs: '1.1,2.1,10.1' })
+    const path = address('/main-line-feed/v3/games1x2', { ...SITE, count, country: '48', selectedMs: '1.1,2.1,10.1' })
     try {
-      const games = await ask<Array<Games[number] & { sport?: { id: number } }>>(`/main-line-feed/v3/games1x2?${query}`)
+      const games = await ask<Array<Games[number] & { sport?: { id: number } }>>(path)
       return [{ sport: { id: 1 }, games: games.filter((g) => g.sport?.id === 1) }]
     } catch (error) {
       console.error('[1xbet]', error)
@@ -109,8 +112,8 @@ async function findGame(leg: Leg, coming: XbetSearch): Promise<number | null> {
   const listed = findXbetGame(leg, coming)
   if (listed) return listed
   for (const text of searchTexts(leg)) {
-    const query = new URLSearchParams({ ...SITE, count: '50', country: '48', text })
-    const game = findXbetGame(leg, await ask<XbetSearch>(`/main-line-feed/v3/search?${query}`))
+    const path = address('/main-line-feed/v3/search', { ...SITE, count: '50', country: '48', text })
+    const game = findXbetGame(leg, await ask<XbetSearch>(path))
     if (game) return game
   }
   return null
@@ -193,4 +196,29 @@ export async function makeXbet(legs: Leg[]): Promise<{ code: string | null; legs
     legs: inCode.map(({ leg, odds }) => ({ ...leg, odds })),
     leftOut: [...leftOut, ...found.filter((f) => !isIn(f)).map(({ leg }) => ({ leg, reason: 'not at 1xBet' }))],
   }
+}
+
+/** Temporary: shows which addresses 1xBet accepts from our server. The addresses are fixed. */
+export async function probeXbet() {
+  const list = 'count=40&country=48&fcountry=48&gr=576&grMode=4&lng=en&ref=1&selectedMs=1.1,2.1,10.1'
+  const search = 'count=50&country=48&fcountry=48&gr=576&grMode=4&lng=en&ref=1&text=Bristol+City'
+  const paths = {
+    'list, as the browser': `games1x2?cfView=3&${list}`,
+    'search, as the browser': `search?cfView=3&${search}`,
+    'search, without grMode': `search?cfView=3&${search.replace('&grMode=4', '')}`,
+    'search, without country': `search?cfView=3&${search.replace('&country=48&fcountry=48', '')}`,
+    'search, only the text': 'search?lng=en&text=Bristol+City',
+    'top list, as the browser': 'topgames1x2?cfView=3&count=10&country=48&fcountry=48&gr=576&lng=en&ref=1',
+    'live search, as the browser': `../../main-live-feed/v3/search?cfView=3&${search}`,
+  }
+  const results: Record<string, string> = {}
+  for (const [name, path] of Object.entries(paths)) {
+    try {
+      const res = await fetch(`${BASE_URL}/main-line-feed/v3/${path}`, { headers: HEADERS, cache: 'no-store', signal: AbortSignal.timeout(8000) })
+      results[name] = `${res.status} ${(await res.text()).slice(0, 200)}`
+    } catch (error) {
+      results[name] = String(error)
+    }
+  }
+  return { region: process.env.VERCEL_REGION ?? 'unknown', results }
 }
