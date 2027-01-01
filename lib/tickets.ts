@@ -95,9 +95,12 @@ export function buildTickets(matches: TicketMatch[], targets: readonly number[] 
 
   const tickets: Ticket[] = []
   for (const target of targets) {
-    // SportyBet's matches first. Other matches only when those cannot make this ticket.
-    const build = (from: TicketGame[]) => find(from, target, MIXED_GAMES, true) ?? find(from, target, PLAIN_GAMES, false)
-    const games = build(preferred) ?? build(all)
+    // A mixed ticket first, then one with only teams to win. Each time SportyBet's matches are tried first.
+    const games =
+      find(preferred, target, MIXED_GAMES, true) ??
+      find(all, target, MIXED_GAMES, true) ??
+      find(preferred, target, PLAIN_GAMES, false) ??
+      find(all, target, PLAIN_GAMES, false)
     if (!games) continue
     for (const g of games) used.add(g.id)
     tickets.push({ target, games: [...games].sort((a, b) => a.kickoff.localeCompare(b.kickoff) || a.id.localeCompare(b.id)) })

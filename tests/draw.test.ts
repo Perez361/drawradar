@@ -868,3 +868,18 @@ test('one team and the same time find a match whose other team is spelt in anoth
   assert.equal(find(game(7, 'Foo Rangers', 'Gladbach'), game(8, 'Foo Rangers', 'Mainz')), null)
   assert.equal(find(game(7, 'Bar United', 'Gladbach')), null)
 })
+
+test('a mixed ticket beats wins only from SportyBet, and SportyBet still comes first within each kind', () => {
+  const wins = ['s1', 's2'].map((id) => ({ ...ticketMatch(id, [['home', 1.42]], 1.03), onSportyBet: true }))
+  const mix = [
+    ticketMatch('a', [['home', 1.3]], 1.03),
+    ticketMatch('b', [['home_draw', 1.25]], 1.03),
+    ticketMatch('c', [['over_1.5', 1.25]], 1.03),
+  ]
+  const ids = (matches: TicketMatch[]) => buildTickets(matches, [2])[0].games.map((g) => g.id)
+  const [ticket] = buildTickets([...wins, ...mix], [2])
+  assert.equal(ticket.games.length, 3)
+  assert.equal(new Set(ticket.games.map((g) => betInfo(g.bet).kind)).size, 3, 'not the two wins from SportyBet')
+  assert.deepEqual(ids([...mix, ...mix.map((m) => ({ ...m, id: `sporty-${m.id}`, onSportyBet: true }))]), ['sporty-a', 'sporty-b', 'sporty-c'])
+  assert.deepEqual(ids(wins), ['s1', 's2'])
+})
