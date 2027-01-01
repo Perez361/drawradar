@@ -33,7 +33,10 @@ const HEADERS = {
   'x-requested-with': 'XMLHttpRequest',
   'x-svc-source': '__BETTING_APP__',
 }
-/** An address as the website writes it: names in order, and commas as they are. */
+/**
+ * An address as the website writes it: names in order, and commas as they are. 1xBet refused the same names in
+ * another order with error 400.
+ */
 const address = (path: string, params: Record<string, string>) =>
   `${path}?${new URLSearchParams(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : 1))).toString().replaceAll('%2C', ',')}`
 /** Requests at the same time. */
@@ -196,29 +199,4 @@ export async function makeXbet(legs: Leg[]): Promise<{ code: string | null; legs
     legs: inCode.map(({ leg, odds }) => ({ ...leg, odds })),
     leftOut: [...leftOut, ...found.filter((f) => !isIn(f)).map(({ leg }) => ({ leg, reason: 'not at 1xBet' }))],
   }
-}
-
-/** Temporary: shows which addresses 1xBet accepts from our server. The addresses are fixed. */
-export async function probeXbet() {
-  const list = 'count=40&country=48&fcountry=48&gr=576&grMode=4&lng=en&ref=1&selectedMs=1.1,2.1,10.1'
-  const search = 'count=50&country=48&fcountry=48&gr=576&grMode=4&lng=en&ref=1&text=Bristol+City'
-  const paths = {
-    'list, as the browser': `games1x2?cfView=3&${list}`,
-    'search, as the browser': `search?cfView=3&${search}`,
-    'search, without grMode': `search?cfView=3&${search.replace('&grMode=4', '')}`,
-    'search, without country': `search?cfView=3&${search.replace('&country=48&fcountry=48', '')}`,
-    'search, only the text': 'search?lng=en&text=Bristol+City',
-    'top list, as the browser': 'topgames1x2?cfView=3&count=10&country=48&fcountry=48&gr=576&lng=en&ref=1',
-    'live search, as the browser': `../../main-live-feed/v3/search?cfView=3&${search}`,
-  }
-  const results: Record<string, string> = {}
-  for (const [name, path] of Object.entries(paths)) {
-    try {
-      const res = await fetch(`${BASE_URL}/main-line-feed/v3/${path}`, { headers: HEADERS, cache: 'no-store', signal: AbortSignal.timeout(8000) })
-      results[name] = `${res.status} ${(await res.text()).slice(0, 200)}`
-    } catch (error) {
-      results[name] = String(error)
-    }
-  }
-  return { region: process.env.VERCEL_REGION ?? 'unknown', results }
 }
