@@ -27,6 +27,7 @@ const SITE = { cfView: '3', fcountry: '48', gr: '576', grMode: '4', lng: 'en', r
  */
 const HEADERS = {
   accept: 'application/json, text/plain, */*',
+  'accept-language': 'en-US,en;q=0.9',
   'content-type': 'application/json',
   'is-srv': 'false',
   'x-app-n': '__BETTING_APP__',
@@ -181,11 +182,12 @@ export async function makeXbet(legs: Leg[]): Promise<{ code: string | null; legs
       Seconds: 0,
       Price: 0,
       Expired: 0,
-      PlayersDuel: { Team1Ids: null, Team2Ids: null },
+      PlayersDuel: [],
     })),
-    Vid: 1,
+    // The same values as the website sends, without an account.
+    Vid: 0,
     partner: 1,
-    Lng: 'en',
+    AntiExpressCoef: 1,
     Summ: 20,
     UserId: 0,
     CheckCf: 1,
