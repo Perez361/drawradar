@@ -3,7 +3,7 @@
 // network code, so it can be tested on its own.
 
 import type { LeftOut, Leg } from './convert.ts'
-import { haveSameTeams, isSameMatch, markOf, type Teams } from './team-names.ts'
+import { ALSO, closestSpelling, haveSameTeams, isSameMatch, markOf, type Teams } from './team-names.ts'
 
 export interface XbetAnswer {
   Success?: boolean
@@ -173,6 +173,11 @@ export function pickGame(leg: Leg, games: ListedGame[], oneTeam = false): number
   const [home_team, away_team = ''] = leg.teams.split(' vs ')
   const wanted = { home_team, away_team, kickoff: new Date(leg.kickoff).toISOString() }
   const found = oneTeam ? byOneTeam(wanted, games) : games.filter((g) => isSameMatch(withMarks(wanted), withMarks(g)))
+  // Only once every search has been made, for the same reason as one team's name.
+  if (oneTeam && !found.length) {
+    const closest = closestSpelling(withMarks(wanted), games.map(withMarks))
+    return closest?.id ?? null
+  }
   const ids = new Set(found.map((g) => g.id))
   return ids.size === 1 ? found[0].id : null
 }
@@ -182,7 +187,8 @@ export function knownMatch(game: Teams & { kickoff: string }, matches: KnownMatc
   const wanted = withMarks(game)
   const sure = matches.filter((m) => isSameMatch(wanted, withMarks(m)))
   const found = sure.length ? sure : byOneTeam(wanted, matches)
-  return found.length === 1 ? found[0].match : ''
+  if (found.length) return found.length === 1 ? found[0].match : ''
+  return closestSpelling(wanted, matches.map(withMarks))?.match ?? ''
 }
 
 /**
@@ -210,7 +216,9 @@ export function searchTexts(leg: Leg): string[] {
     name.replace(/\(.*?\)/g, ' ').replace(/\b(a?fc|cf|sc|ac|w|women|u-?\d\d)\b/gi, ' ').replace(/\s+/g, ' ').trim(),
   )
   const longest = names.map((name) => name.split(/[\s-]+/).sort((a, b) => b.length - a.length)[0])
-  return [...new Set([...names, ...longest])].filter((text) => text.length > 2)
+  // The other way to write a word, such as "wolverhampton" for "Wolves".
+  const otherWords = names.flatMap((name) => name.toLowerCase().split(/[\s-]+/)).flatMap((word) => ALSO[word] ?? [])
+  return [...new Set([...names, ...longest, ...otherWords])].filter((text) => text.length > 2)
 }
 
 interface Groups {
