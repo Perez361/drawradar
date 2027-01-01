@@ -841,3 +841,16 @@ test('a 1xBet code with a half or corners is read only when it is known which it
   assert.deepEqual(readXbet(answer, known, new Map([[8, 'corners' as const]]))!.legs.map((l) => [l.market, l.line, l.outcome]), [['166', 'total=9.5', '12']])
   assert.equal(readXbet(answer, known)!.legs.length, 0)
 })
+
+test('the city that 1xBet adds to a club does not hide the match', () => {
+  const startTs = 1798902000
+  const leg = (teams: string) => ({
+    match: '1', market: '1', line: '', outcome: '3', isFootball: true, kickoff: startTs * 1000, teams, bet: '', odds: null,
+  })
+  const search = (home: string, away: string) => [
+    { sport: { id: 1 }, games: [{ id: 7, startTs, opponent1: { fullName: home }, opponent2: { fullName: away } }] },
+  ]
+  assert.equal(findXbetGame(leg('Al Nassr Club vs Al Hilal SFC'), search('Al Nassr', 'Al-Hilal Riyadh')), 7)
+  assert.equal(findXbetGame(leg('Al Nassr Club vs Al Riyadh SC'), search('Al Nassr', 'Al-Riyadh')), 7)
+  assert.equal(findXbetGame(leg('Al Nassr Club vs Al Riyadh SC'), search('Al Nassr', 'Al-Hilal Riyadh')), null)
+})
