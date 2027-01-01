@@ -114,12 +114,15 @@ async function comingGames(): Promise<XbetSearch> {
 async function findGame(leg: Leg, coming: XbetSearch): Promise<number | null> {
   const listed = findXbetGame(leg, coming)
   if (listed) return listed
+  const searched: XbetSearch = []
   for (const text of searchTexts(leg)) {
     const path = address('/main-line-feed/v3/search', { ...SITE, count: '50', country: '48', text })
-    const game = findXbetGame(leg, await ask<XbetSearch>(path))
+    const answer = await ask<XbetSearch>(path)
+    const game = findXbetGame(leg, answer)
     if (game) return game
+    searched.push(...(Array.isArray(answer) ? answer : []))
   }
-  return null
+  return findXbetGame(leg, searched, true)
 }
 
 interface Found {
