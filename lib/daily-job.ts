@@ -181,7 +181,7 @@ export async function runDailyJob(trigger: 'schedule' | 'admin', now = new Date(
       // This counts as a step of its own, because the scores have been saved by now.
       const compared = problems.has(kickoff)
         ? 0
-        : await attempt({}, 0, () => lookUpMorePrices(supabase, kickoff, date, model, now))
+        : await attempt({}, 0, () => lookUpMorePrices(supabase, kickoff, date, model, now, trigger === 'admin'))
       if (compared) notes.push(`Looked up more odds for ${count(compared, 'match', 'matches')}.`)
     }
 

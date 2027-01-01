@@ -26,13 +26,17 @@ const PAUSE_MS = 2400
 /** If the home team's chance differs by more than this, it is another match, or an old price. */
 const TOO_DIFFERENT = 0.15
 
-/** Returns how many matches got odds. */
+/**
+ * Returns how many matches got odds. With `onlyMissing`, matches that have theirs already are not asked
+ * again. The admin page's button does that, so pressing it often cannot use up the day's requests.
+ */
 export async function lookUpMorePrices(
   supabase: SupabaseClient,
   api: KickoffApi,
   date: string,
   model: DrawModel,
   now: Date,
+  onlyMissing = false,
   pauseMs = PAUSE_MS,
 ): Promise<number> {
   const matches = withoutDoubles(
@@ -64,6 +68,7 @@ export async function lookUpMorePrices(
   const bets = new Map<string, BetPrice[]>()
   let failures = 0
   for (const { ours, id } of inTurn) {
+    if (onlyMissing && ours.bets?.length) continue
     if (api.requestsLeft !== null && api.requestsLeft <= KEPT_FOR_SCORES) break
     await new Promise((done) => setTimeout(done, pauseMs))
     try {
