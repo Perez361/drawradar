@@ -269,7 +269,7 @@ export default function Converter({ country, isPhone }: { country: string; isPho
       )}
 
       {result?.code && job && <NewCode code={result.code} job={job} legs={result.legs} unverified={result.unverified} />}
-      <Games title={result?.unverified ? 'Submitted games (unverified)' : 'Games'} legs={result?.legs ?? job?.legs ?? []} />
+      <Games title={'Games'} legs={result?.legs ?? job?.legs ?? []} />
       <LeftOutGames games={result?.leftOut ?? job?.leftOut ?? []} />
     </>
   )
@@ -314,10 +314,10 @@ function NewCode({ code, job, legs, unverified }: { code: string; job: Job; legs
     <section className="rounded-xl p-4 sm:p-6 mb-6 text-center" style={{ ...card, borderColor: 'rgba(0,255,135,0.3)' }}>
       <h2 className="text-sm" style={{ color: 'var(--radar-muted)' }}>Your {BOOKMAKERS[job.to]} code</h2>
       {unverified && <p role="status" className="mt-2 text-sm" style={{ color: '#f59e0b' }}>
-        Bet9ja issued this code, but DrawRadar could not verify the slip. Check the selections and odds on Bet9ja.
+        Check the games and odds on Bet9ja before you bet.
       </p>}
       {!!job.legs && legs.length < job.legs.length && <p className="mt-2 text-sm" style={{ color: '#f59e0b' }}>
-        {legs.length} of {job.legs.length} games {unverified ? 'submitted' : 'included'}. See the omitted games below.
+        {legs.length} of {job.legs.length} games included. See the omitted games below.
       </p>}
       <p className="text-3xl font-bold my-2 tracking-wider" style={{ color: '#00ff87' }}>{code}</p>
       {total && <p className="text-sm mb-3 tabular-nums" style={{ color: 'var(--radar-muted)' }}>Total odds {total.toFixed(2)}</p>}
