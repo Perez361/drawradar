@@ -3,6 +3,8 @@
 
 import { pawaMatches } from './betpawa'
 import {
+  BET9JA_VERSION as VERSION,
+  couponUrl,
   bet9jaBet,
   bet9jaPrice,
   bet9jaSlip,
@@ -17,8 +19,6 @@ import {
 import type { LeftOut, Leg } from './convert'
 import { searchTexts } from './xbet'
 
-/** The website's version. It sends it with every request. */
-const VERSION = '1.335.2.253'
 /** Requests at the same time. */
 const AT_ONCE = 4
 
@@ -46,10 +46,7 @@ async function ask<T>(url: string, form?: Record<string, string>): Promise<T> {
   throw new Error(`Bet9ja answered ${path} with ${res.status}: ${text.slice(0, 300)}`)
 }
 
-const getCoupon = (code: string) =>
-  ask<Bet9jaAnswer>(
-    `https://coupon.bet9ja.com/desktop/feapi/CouponAjax/GetBookABetCouponV2?${new URLSearchParams({ couponCode: code, v_cache_version: VERSION })}`,
-  )
+const getCoupon = (code: string) => ask<Bet9jaAnswer>(couponUrl(code))
 
 const search = (term: string) =>
   ask<Bet9jaSearch>(`https://apigw.bet9ja.com/sportsbook/search/SearchV2?source=mobile&v_cache_version=${VERSION}`, {

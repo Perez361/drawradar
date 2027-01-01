@@ -5,6 +5,10 @@
 import type { LeftOut, Leg } from './convert.ts'
 import { knownMatch, pickGame, type KnownMatch } from './xbet.ts'
 
+export const BET9JA_VERSION = '1.335.2.253'
+export const couponUrl = (code: string) =>
+  `https://coupon.bet9ja.com/desktop/feapi/CouponAjax/GetBookABetCouponV2?${new URLSearchParams({ couponCode: code, v_cache_version: BET9JA_VERSION })}`
+
 type LineKind = 'none' | 'total' | 'asian' | 'europe'
 interface Market {
   /** Bet9ja's name for this kind of bet, such as "S_OU". */

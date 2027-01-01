@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { askWithAddon, canConvert } from '../check/addon'
 import IphoneBookmark from '../check/IphoneBookmark'
-import { loadFromPawa, makeAtPawa } from './actions'
+import { loadFromPawa, makeAtPawa, matchBet9ja } from './actions'
+import { readCoupon } from '@/lib/bet9ja-browser'
 import {
   BOOKMAKERS,
   convertBookmark,
@@ -51,7 +52,13 @@ const KEPT = 'drawradar-convert'
 type OwnNumbers = Extract<Bookmaker, '1xbet' | 'bet9ja'>
 
 async function loadFromApi(at: OwnNumbers, code: string): Promise<{ legs: Leg[]; leftOut: LeftOut[] } | { problem: string }> {
-  const res = await fetch(`/api/${at}?code=${encodeURIComponent(code)}`)
+  const res = await fetch(`/api/${at}?code=${encodeURIComponent(code)}`).catch(() => null)
+  if (at === 'bet9ja' && (!res || res.status >= 500)) {
+    const slip = await readCoupon(code)
+    if (!slip) return { problem: 'Bet9ja did not return the booking slip to DrawRadar or this browser. Conversion could not start.' }
+    return matchBet9ja(slip)
+  }
+  if (!res) throw noAnswer(at)
   return res.json()
 }
 
