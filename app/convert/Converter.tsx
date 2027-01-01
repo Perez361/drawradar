@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { askBet9jaWithAddon, askWithAddon, canConvert, canMakeBet9ja } from '../check/addon'
 import IphoneBookmark from '../check/IphoneBookmark'
-import { loadFromPawa, makeAtPawa, matchBet9ja } from './actions'
+import { loadFromPawa, lookupBet9jaMarket, makeAtPawa, matchBet9ja, verifyBet9jaCode } from './actions'
 import { readCoupon, withPageReads } from '@/lib/bet9ja-browser'
 import {
   BOOKMAKERS,
@@ -73,10 +73,10 @@ async function makeAtApi(at: OwnNumbers, legs: Leg[]): Promise<Result | { proble
   }
   const { makeBet9ja, Bet9jaLookupError } = await import('@/lib/bet9ja-api')
   try {
-    return await makeBet9ja(legs, withPageReads(askBet9jaWithAddon))
+    return await makeBet9ja(legs, withPageReads(askBet9jaWithAddon), lookupBet9jaMarket, verifyBet9jaCode)
   } catch (error) {
     return { problem: error instanceof Bet9jaLookupError
-      ? 'Bet9ja match lookup failed in the browser too. Please try again later.'
+      ? error.message
       : 'DrawRadar could not confirm a new Bet9ja code. Please try again later.' }
   }
 }

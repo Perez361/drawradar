@@ -246,7 +246,7 @@ export function bet9jaSlip(picks: Bet9jaPick[]) {
 }
 
 /** Which of the picks a code holds. */
-export function inBet9jaCode(answer: Bet9jaAnswer, picks: Bet9jaPick[]): Set<Bet9jaPick> {
-  const keys = new Set(Object.keys(answer.D?.O ?? {}))
+export function inBet9jaCode(answer: Bet9jaAnswer | string[], picks: Bet9jaPick[]): Set<Bet9jaPick> {
+  const keys = new Set(Array.isArray(answer) ? answer : Object.keys(answer.D?.O ?? {}))
   return new Set(picks.filter((p) => keys.has(keyOfPick(p))))
 }

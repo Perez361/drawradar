@@ -16,6 +16,38 @@ test('only lookup failures signal a browser retry', async (t) => {
   assert.equal(missing.leftOut[0].reason, 'match not found at Bet9ja')
 })
 
+test('one failed first-half lookup never books a partial slip and can recover by event ID', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const firstHalf = { ...leg, teams: 'Bristol City vs West Ham United', match: '72340250',
+    market: '68', line: 'total=0.5', outcome: '12', bet: '1st Half - Over 0.5' }
+  const common = { C: '2540', GN: 'Championship', SG: 'England', STARTDATEUTC: new Date(leg.kickoff).toISOString() }
+  const game = { ...common, ID: 887404714, DS: 'Bristol City - West Ham', O: { 'S_OU@0.5_O': '1.02' } }
+  const other = { ...common, ID: 123, DS: 'Southampton - Cardiff City', O: { S_1X2_1: '1.95' } }
+  const odds = { '123$S_1X2_1': '1.95', '887404714$S_OU1T@0.5_O': '1.33' }
+  let submitted = 0
+  const request = async <T>(url: string, form?: Record<string, string>) => {
+    if (url.includes('SearchV2')) return { D: { S: { '1': { E: [game, other] } } } } as T
+    if (url.includes('GetEvent')) throw Error('unavailable')
+    if (url.includes('BookABetV2')) {
+      submitted++
+      assert.deepEqual(JSON.parse(form!.BETSLIP).BETS[0].ODDS, odds)
+      return { status: 1, data: [{ RIS: 'ABC123' }] } as T
+    }
+    return { R: 'OK', D: { O: odds } } as T
+  }
+  await assert.rejects(makeBet9ja([leg, firstHalf], request), /Bristol City/)
+  await assert.rejects(makeBet9ja([leg, firstHalf], request, async () => ({ D: other })), Bet9jaLookupError)
+  assert.equal(submitted, 0)
+  const result = await makeBet9ja([leg, firstHalf], request, async (id, sid) => {
+    assert.equal(id, game.ID)
+    assert.equal(sid, 'S_OU1T@0.5_O')
+    return { D: { ...game, O: { [sid]: '1.33' } } }
+  })
+  assert.equal(submitted, 1)
+  assert.equal(result.legs.length, 2)
+  assert.deepEqual(result.leftOut, [])
+})
+
 test('add-on books only a zero-stake slip and verifies it before returning the code', async () => {
   let bookings = 0
   let offline = false
@@ -51,6 +83,13 @@ test('add-on books only a zero-stake slip and verifies it before returning the c
   assert.equal(retry.code, 'ABC123')
   assert.equal(retry.legs[0].odds, null)
   assert.equal(bookings, 2)
+  const verified = await makeBet9ja([leg], request, undefined, async (code) => {
+    assert.equal(code, 'ABC123')
+    return ['123$S_1X2_1']
+  })
+  assert.equal(verified.unverified, undefined)
+  assert.equal(verified.legs[0].odds, 1.95)
+  assert.equal(bookings, 3)
 })
 
 test('search odds avoid the extra event lookup for the matched game only', async () => {

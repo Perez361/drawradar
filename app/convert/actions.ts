@@ -1,10 +1,32 @@
 'use server'
 
-import { readBet9ja, type Bet9jaAnswer } from '@/lib/bet9ja'
+import { readBet9ja, readSid, type Bet9jaAnswer, type Bet9jaEvent } from '@/lib/bet9ja'
+import { getCoupon, getEvent } from '@/lib/bet9ja-api'
 import { loadPawa, makePawa, pawaMatches } from '@/lib/betpawa'
 import { MAX_GAMES, readAnyCode, type LeftOut, type Leg } from '@/lib/convert'
 
 const NO_ANSWER = 'betPawa does not answer right now. Please try again in a few minutes.'
+
+/** The browser only needs the selection IDs to check a newly issued code. */
+export async function verifyBet9jaCode(code: string): Promise<string[]> {
+  if (typeof code !== 'string' || !/^[A-Z0-9]{5,10}$/i.test(code)) return []
+  const slip = await getCoupon(code)
+  return slip.R === 'OK' ? Object.keys(slip.D?.O ?? {}) : []
+}
+
+/** Resolve a single price by the event ID found in the browser. */
+export async function lookupBet9jaMarket(id: number, sid: string): Promise<Bet9jaEvent | null> {
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof sid !== 'string' || sid.length > 80 || !readSid(sid)) return null
+  try {
+    const { D } = await getEvent(id)
+    if (!D || D.ID !== id || !D.O || !Object.keys(D.O).length) return null
+    const { ID, C, DS, GN, SG, O } = D
+    return { D: { ID, C, DS, GN, SG, O: Object.hasOwn(O, sid) ? { [sid]: O[sid] } : {} } }
+  } catch (error) {
+    console.error('[bet9ja] Event lookup failed', id, error)
+    return null
+  }
+}
 
 /** Browser lookups still need the same fixture mapping as a server lookup. */
 export async function matchBet9ja(slip: Bet9jaAnswer) {
