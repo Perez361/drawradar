@@ -29,7 +29,15 @@ const IGNORED = new Set(
   'fc afc cf sc ac as cd ca fk sk bk sg if ud club de du la the of and al el vs bilbao casablanca dkr lisbon rabat'.split(' '),
 )
 /** Short and English names that do not look like the official one. */
-const ALSO: Record<string, string> = {
+export const ALSO: Record<string, string> = {
+  beograd: 'belgrade',
+  bucuresti: 'bucharest',
+  cologne: 'koln',
+  kobenhavn: 'copenhagen',
+  praha: 'prague',
+  seville: 'sevilla',
+  warszawa: 'warsaw',
+  wien: 'vienna',
   giorgis: 'george',
   kedus: 'saint',
   munich: 'munchen',
@@ -214,6 +222,15 @@ function likeliest<T extends Teams>(match: Teams, list: T[], { certain, alike }:
   const [best, second] = ranked
   if (!best || best.total - (second?.total ?? 0) < 0.3) return null
   return Math.max(best.home, best.away) >= certain && Math.min(best.home, best.away) >= alike ? best.other : null
+}
+
+/**
+ * For two bookmakers that spell names differently, as in "Olexandriya" and "Oleksandria". It only looks at matches
+ * that start at about the same time, and gives up unless one of them is clearly the closest.
+ */
+export function closestSpelling<T extends Teams & { kickoff: string }>(wanted: Teams & { kickoff: string }, list: T[]): T | null {
+  const atThatTime = list.filter((m) => timeApart(wanted, m) <= 5 * MINUTE_MS && haveSameMarks(wanted, m))
+  return likeliest(wanted, atThatTime, { certain: 0.85, alike: 0.6 })
 }
 
 // ─── Finding a match ──────────────────────────────────────────────────────────
