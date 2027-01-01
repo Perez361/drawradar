@@ -3,7 +3,7 @@
     "app/api/1xbet/route.ts": { "regions": ["cpt1"] },
     "app/api/bet9ja/route.ts": { "regions": ["lhr1"] },
     "app/api/msport/route.ts": { "regions": ["cpt1"] },
-    "app/api/bet9ja-test/route.ts": { "regions": ["dub1"] },
+    "app/api/bet9ja-test/route.ts": { "regions": ["lhr1"] },
     "app/api/sportybet/route.ts": { "regions": ["cpt1"] }
   },
   "crons": [
