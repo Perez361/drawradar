@@ -68,19 +68,17 @@ const ok = <T extends object>(answer: T | { problem: string }): T => {
 }
 
 /**
- * Asks for the games of a code, or for a code for some games. SportyBet answers our server, so that is tried
- * first. MSport only answers the visitor's browser, through the add-on. Null when there is no answer.
+ * Asks for the games of a code, or for a code for some games. Our server is tried first, and then the visitor's
+ * browser through the add-on. Null when there is no answer.
  */
 async function ask(at: BrowserBookmaker, country: string, question: { code: string } | { selections: ReturnType<typeof selectionsFor> }, addon: boolean) {
-  if (at === 'sportybet') {
-    try {
-      const res = 'code' in question
-        ? await fetch(`/api/sportybet?${new URLSearchParams({ c: country, code: question.code })}`)
-        : await fetch('/api/sportybet', { method: 'POST', body: JSON.stringify({ c: country, ...question }) })
-      if (res.ok) return (await res.json()) as unknown
-    } catch (error) {
-      console.error('[convert]', error)
-    }
+  try {
+    const res = 'code' in question
+      ? await fetch(`/api/${at}?${new URLSearchParams({ c: country, code: question.code })}`)
+      : await fetch(`/api/${at}`, { method: 'POST', body: JSON.stringify({ c: country, ...question }) })
+    if (res.ok) return (await res.json()) as unknown
+  } catch (error) {
+    console.error('[convert]', error)
   }
   return addon ? askWithAddon(at, country, question) : null
 }
@@ -134,7 +132,7 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     if (!made.code) setProblem(`${BOOKMAKERS[done.to]} has none of these games and bets, so there is no code.`)
   }, [])
 
-  /** Goes on once the games are known. Without the add-on, MSport needs a tap of the visitor first. */
+  /** Goes on once the games are known. */
   const goOn = useCallback(async (current: Job, legs: Leg[], leftOut: LeftOut[], addon: boolean) => {
     const { open, leftOut: started } = splitStarted(legs)
     const next = { ...current, legs: open.slice(0, MAX_GAMES), leftOut: [...leftOut, ...started] }
@@ -142,7 +140,6 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     if (!next.legs.length) throw new Problem('All games of this code have started, or cannot be converted.')
     if (next.to === 'betpawa') return finish(next, ok(await makeAtPawa(next.legs)))
     if (next.to === '1xbet') return finish(next, ok(await makeAtXbet(next.legs)))
-    if (next.to === 'msport' && !addon) return
     try {
       finish(next, await makeCode(next.to, countryAt(next.to, country), next.legs, addon))
     } catch (error) {
@@ -191,7 +188,6 @@ export default function Converter({ country, isPhone }: { country: string; isPho
     if (!code) return setProblem('This is not a booking code. It has 5 to 10 letters and digits.')
     if (from === to) return setProblem('Choose two different bookmakers.')
     const first: Job = { from, to, code, legs: null, leftOut: [] }
-    if (from === 'msport' && !withAddon) return leaveFor(from, first)
     void run(async () => {
       if (from === 'betpawa' || from === '1xbet') {
         const found = ok(await (from === 'betpawa' ? loadFromPawa(code) : loadFromXbet(code)))
