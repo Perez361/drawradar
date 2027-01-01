@@ -68,7 +68,7 @@ const wordsOf = (name: string) =>
     .filter((word) => word.length > 1 && !/^\d+$/.test(word) && !IGNORED.has(word))
 
 /** What sets a club's other teams apart: "ii" for a B team, "u19" or "w". Empty for the first team. */
-function markOf(name: string): string {
+export function markOf(name: string): string {
   const mark = plain(name).match(/[\s/.-](b|c|ii|iii|2|3|u-?\d\d|w|women|reserves?)\s*$/)?.[1].replace('-', '') ?? ''
   if (/^(b|2|reserve)/.test(mark)) return 'ii'
   return mark === 'c' || mark === '3' ? 'iii' : mark === 'women' ? 'w' : mark
