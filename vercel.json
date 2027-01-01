@@ -1,6 +1,7 @@
 {
   "functions": {
     "app/api/1xbet/route.ts": { "regions": ["cpt1"] },
+    "app/api/bet9ja/route.ts": { "regions": ["cpt1"] },
     "app/api/msport/route.ts": { "regions": ["cpt1"] },
     "app/api/sportybet/route.ts": { "regions": ["cpt1"] }
   },
