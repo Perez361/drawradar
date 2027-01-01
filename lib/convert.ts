@@ -1,13 +1,14 @@
 // Converts booking codes from one bookmaker to another. This file only reads and writes the slips. It has no
 // network code, so it can be tested on its own.
 //
-// Our server asks all four, see app/api and lib/betpawa.ts. If SportyBet or MSport does not answer it, our
+// Our server asks all five, see app/api and lib/betpawa.ts. If SportyBet or MSport does not answer it, our
 // Chrome add-on or the bookmark asks them instead, on the visitor's own device.
 
-export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', betpawa: 'betPawa', '1xbet': '1xBet' } as const
+export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', bet9ja: 'Bet9ja', betpawa: 'betPawa', '1xbet': '1xBet' } as const
 export type Bookmaker = keyof typeof BOOKMAKERS
 /** The two that the visitor's browser can also ask. */
-export type BrowserBookmaker = Exclude<Bookmaker, 'betpawa' | '1xbet'>
+export type BrowserBookmaker = Extract<Bookmaker, 'sportybet' | 'msport'>
+export const isBrowserBookmaker = (at: Bookmaker): at is BrowserBookmaker => at === 'sportybet' || at === 'msport'
 
 export const MAX_GAMES = 50
 
@@ -51,7 +52,7 @@ export const keyOf = ({ match, market, line, outcome }: Leg) => [match, market, 
 export const totalOf = (legs: Leg[]) =>
   legs.every((l) => l.odds) ? legs.reduce((total, l) => total * l.odds!, 1) : null
 
-/** Finds the code in what someone typed or pasted. Codes of all three have 5 to 10 letters and digits. */
+/** Finds the code in what someone typed or pasted. Their codes have 5 to 10 letters and digits. */
 export function readAnyCode(text: string): string | null {
   const code = text.match(/shareCode=(\w+)/i)?.[1] ?? text.match(/\bcode\W+([a-z0-9]{5,10})\b/i)?.[1] ?? text.trim()
   return /^[a-z0-9]{5,10}$/i.test(code) ? code.toUpperCase() : null
