@@ -1,12 +1,12 @@
 // Converts booking codes from one bookmaker to another. This file only reads and writes the slips. It has no
 // network code, so it can be tested on its own.
 //
-// SportyBet and MSport only answer a real browser, so our Chrome add-on or the bookmark asks them, on the
-// visitor's own device. betPawa and 1xBet answer our server, see lib/betpawa.ts and lib/xbet-api.ts.
+// Our server asks all four, see app/api and lib/betpawa.ts. If SportyBet or MSport does not answer it, our
+// Chrome add-on or the bookmark asks them instead, on the visitor's own device.
 
 export const BOOKMAKERS = { sportybet: 'SportyBet', msport: 'MSport', betpawa: 'betPawa', '1xbet': '1xBet' } as const
 export type Bookmaker = keyof typeof BOOKMAKERS
-/** The two that the visitor's browser can ask. Our server asks the others. */
+/** The two that the visitor's browser can also ask. */
 export type BrowserBookmaker = Exclude<Bookmaker, 'betpawa' | '1xbet'>
 
 export const MAX_GAMES = 50
@@ -163,7 +163,7 @@ const PATHS = { sportybet: '/orders/share', msport: '/orders/real-sports/order/s
 /** What the bookmark or the add-on has to ask: the games of a code, or a code for these games. */
 export type Question = { c: string; code: string } | { c: string; selections: ReturnType<typeof selectionsFor> }
 
-const MSPORT_COUNTRIES = ['gh', 'ke', 'ng', 'ug', 'zm']
+export const MSPORT_COUNTRIES = ['gh', 'ke', 'ng', 'ug', 'zm']
 export const countryAt = (at: BrowserBookmaker, country: string) =>
   at === 'msport' && !MSPORT_COUNTRIES.includes(country) ? 'gh' : country
 
