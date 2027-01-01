@@ -3,7 +3,7 @@
 // network code, so it can be tested on its own.
 
 import type { LeftOut, Leg } from './convert.ts'
-import { isSameMatch } from './team-names.ts'
+import { haveSameTeams, isSameMatch, markOf, type Teams } from './team-names.ts'
 
 export interface XbetAnswer {
   Success?: boolean
@@ -127,6 +127,27 @@ const withMarks = <T extends { home_team: string; away_team: string }>(match: T)
   away_team: openMarks(match.away_team),
 })
 
+const FIVE_MINUTES = 5 * 60_000
+
+/**
+ * The one match with a team of this name, on the same side and at the same time, or null. A team cannot play two
+ * matches at once, so this finds a match when the other team is spelt in another way. Both teams still have to
+ * be of the same kind: not the women or the under 19s of one of them.
+ */
+function byOneTeam<T extends Teams & { kickoff: string }>(wanted: Teams & { kickoff: string }, list: T[]): T[] {
+  const isTeam = (a: string, b: string) => haveSameTeams({ home_team: a, away_team: a }, { home_team: b, away_team: b })
+  const a = withMarks(wanted)
+  return list.filter((match) => {
+    const b = withMarks(match)
+    return (
+      Math.abs(Date.parse(a.kickoff) - Date.parse(b.kickoff)) <= FIVE_MINUTES &&
+      markOf(a.home_team) === markOf(b.home_team) &&
+      markOf(a.away_team) === markOf(b.away_team) &&
+      (isTeam(a.home_team, b.home_team) || isTeam(a.away_team, b.away_team))
+    )
+  })
+}
+
 /** What 1xBet's search answers: games for every sport. */
 export type XbetSearch = Array<{
   sport?: { id: number }
@@ -141,25 +162,25 @@ export type XbetSearch = Array<{
   }>
 }>
 
-/** The number of a match in the search results, or null when it is not there or not certain. Real football only. */
-export function findXbetGame(leg: Leg, answer: XbetSearch): number | null {
+/**
+ * The number of a match in the search results, or null when it is not there or not certain. Real football only.
+ * With \`oneTeam\`, one team's name and the time are enough. Only use that once every search has been made,
+ * because a list that is not complete can hold another club of the same name and not the right one.
+ */
+export function findXbetGame(leg: Leg, answer: XbetSearch, oneTeam = false): number | null {
   const [home_team, away_team = ''] = leg.teams.split(' vs ')
-  const wanted = withMarks({ home_team, away_team, kickoff: new Date(leg.kickoff).toISOString() })
-  const games = (Array.isArray(answer) ? answer : []).filter((s) => s.sport?.id === 1).flatMap((s) => s.games ?? [])
-  const found = games.filter(
-    (g) =>
-      (g.mainGameId ?? g.id) === g.id &&
-      !g.gameTypeName &&
-      !g.periodName &&
-      isSameMatch(
-        wanted,
-        withMarks({
-          home_team: g.opponent1?.fullName ?? '',
-          away_team: g.opponent2?.fullName ?? '',
-          kickoff: new Date(g.startTs * 1000).toISOString(),
-        }),
-      ),
-  )
+  const wanted = { home_team, away_team, kickoff: new Date(leg.kickoff).toISOString() }
+  const games = (Array.isArray(answer) ? answer : [])
+    .filter((s) => s.sport?.id === 1)
+    .flatMap((s) => s.games ?? [])
+    .filter((g) => (g.mainGameId ?? g.id) === g.id && !g.gameTypeName && !g.periodName)
+    .map((g) => ({
+      id: g.id,
+      home_team: g.opponent1?.fullName ?? '',
+      away_team: g.opponent2?.fullName ?? '',
+      kickoff: new Date(g.startTs * 1000).toISOString(),
+    }))
+  const found = oneTeam ? byOneTeam(wanted, games) : games.filter((g) => isSameMatch(withMarks(wanted), withMarks(g)))
   const ids = new Set(found.map((g) => g.id))
   return ids.size === 1 ? found[0].id : null
 }
@@ -227,7 +248,8 @@ export function readXbet(
     const part = isInside ? parts.get(event.GameId) : !event.PeriodName && !event.GameType ? 'match' : undefined
     const bet = part ? readBet(event.Type, event.Param, part) : null
     const wanted = withMarks({ home_team, away_team, kickoff: new Date(kickoff).toISOString() })
-    const found = matches.filter((m) => isSameMatch(wanted, withMarks(m)))
+    const sure = matches.filter((m) => isSameMatch(wanted, withMarks(m)))
+    const found = sure.length ? sure : byOneTeam(wanted, matches)
     const match = found.length === 1 ? found[0].match : ''
     const leg: Leg = {
       match,
