@@ -115,8 +115,12 @@ export function xbetBet({ market, line, outcome }: Pick<Leg, 'market' | 'line' |
 
 // ─── Matches ──────────────────────────────────────────────────────────────────
 
-/** Team names without brackets around "(Women)" or "(U19)", which would hide that it is another team. */
-const openMarks = (name: string) => name.replace(/\((w|women|u-?\d\d|ii|b|reserves?)\)/gi, ' $1')
+/**
+ * Team names without brackets around "(Women)" or "(U19)", which would hide that it is another team. 1xBet also
+ * adds the city to some clubs, as in "Al-Hilal Riyadh". The club "Al Riyadh" keeps its name.
+ */
+const openMarks = (name: string) =>
+  name.replace(/\((w|women|u-?\d\d|ii|b|reserves?)\)/gi, ' $1').replace(/\b(al[- ](?!riyadh\b)[a-z]+) riyadh\b/i, '$1')
 const withMarks = <T extends { home_team: string; away_team: string }>(match: T): T => ({
   ...match,
   home_team: openMarks(match.home_team),
