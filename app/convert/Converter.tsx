@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { askWithAddon, canConvert } from '../check/addon'
+import { askBet9jaWithAddon, askWithAddon, canConvert, canMakeBet9ja } from '../check/addon'
 import IphoneBookmark from '../check/IphoneBookmark'
 import { loadFromPawa, makeAtPawa, matchBet9ja } from './actions'
 import { readCoupon } from '@/lib/bet9ja-browser'
@@ -65,7 +65,19 @@ async function loadFromApi(at: OwnNumbers, code: string): Promise<{ legs: Leg[];
 /** Our server looks the games up there and makes a code. */
 async function makeAtApi(at: OwnNumbers, legs: Leg[]): Promise<Result | { problem: string }> {
   const res = await fetch(`/api/${at}`, { method: 'POST', body: JSON.stringify({ legs }) })
-  return res.json()
+  const answer = await res.json()
+  if (at !== 'bet9ja' || !answer.lookupFailed) return answer
+  if (!(await canMakeBet9ja())) {
+    return { problem: 'Bet9ja match lookup failed. Install or update the DrawRadar Chrome add-on to version 3, then try again.' }
+  }
+  const { makeBet9ja, Bet9jaLookupError } = await import('@/lib/bet9ja-api')
+  try {
+    return await makeBet9ja(legs, askBet9jaWithAddon)
+  } catch (error) {
+    return { problem: error instanceof Bet9jaLookupError
+      ? 'Bet9ja match lookup failed in the browser too. Please try again later.'
+      : 'DrawRadar could not confirm a new Bet9ja code. Please try again later.' }
+  }
 }
 
 /** A text for the visitor, unlike other errors. */
@@ -285,7 +297,7 @@ function BookmarkHelp({ isPhone }: { isPhone: boolean }) {
       <p className="text-sm mt-3" style={{ color: 'var(--radar-muted)' }}>
         {isPhone
           ? 'When SportyBet or MSport opens, tap the address bar and tap your bookmark “Convert a code”.'
-          : 'On a computer you need the DrawRadar add-on for Chrome, version 2. Without it, use the bookmark below.'}
+          : 'Use the DrawRadar Chrome add-on (version 3 for Bet9ja). The bookmark works with SportyBet and MSport.'}
       </p>
       <IphoneBookmark title="Make the bookmark (only once)" addressFor={(origin) => convertBookmark(`${origin}/convert`)} name="Convert a code">
         Then for every code: tap Convert. When the bookmaker’s page is open, tap the address bar and tap “Convert a

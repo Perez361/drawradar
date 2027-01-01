@@ -1,7 +1,6 @@
 // Bet9ja's booking codes. It uses what Bet9ja's own website uses. There is no official way, so it can change without
 // notice. It sends no account or cookies.
 
-import { pawaMatches } from './betpawa'
 import {
   BET9JA_VERSION as VERSION,
   couponUrl,
@@ -10,14 +9,13 @@ import {
   bet9jaSlip,
   findBet9jaGame,
   inBet9jaCode,
-  readBet9ja,
   type Bet9jaAnswer,
   type Bet9jaEvent,
   type Bet9jaPick,
   type Bet9jaSearch,
-} from './bet9ja'
-import type { LeftOut, Leg } from './convert'
-import { searchTexts } from './xbet'
+} from './bet9ja.ts'
+import type { LeftOut, Leg } from './convert.ts'
+import { searchTexts } from './xbet.ts'
 
 /** Requests at the same time. */
 const AT_ONCE = 4
@@ -46,9 +44,12 @@ async function ask<T>(url: string, form?: Record<string, string>): Promise<T> {
   throw new Error(`Bet9ja answered ${path} with ${res.status}: ${text.slice(0, 300)}`)
 }
 
-const getCoupon = (code: string) => ask<Bet9jaAnswer>(couponUrl(code))
+export const getCoupon = (code: string) => ask<Bet9jaAnswer>(couponUrl(code))
 
-const search = (term: string) =>
+export type Bet9jaRequest = typeof ask
+export class Bet9jaLookupError extends Error {}
+
+const search = (term: string, ask: Bet9jaRequest) =>
   ask<Bet9jaSearch>(`https://apigw.bet9ja.com/sportsbook/search/SearchV2?source=mobile&v_cache_version=${VERSION}`, {
     TERM: term,
     START: '0',
@@ -60,22 +61,16 @@ const search = (term: string) =>
     GROUPBYLIMIT: '11',
   })
 
-const getEvent = (id: number) =>
+const getEvent = (id: number, ask: Bet9jaRequest) =>
   ask<Bet9jaEvent>(
     `https://sports.bet9ja.com/mobile/feapi/PalimpsestAjax/GetEvent?EVENTID=${id}&ISCODE=0&v_cache_version=${VERSION}`,
   )
 
-/** The games of a code, or null if Bet9ja does not know it. */
-export async function loadBet9ja(code: string): Promise<{ legs: Leg[]; leftOut: LeftOut[] } | null> {
-  const [answer, matches] = await Promise.all([getCoupon(code), pawaMatches()])
-  return readBet9ja(answer, matches)
-}
-
 /** Bet9ja's number of a match, found by searching for a team. */
-async function findGame(leg: Leg): Promise<number | null> {
+async function findGame(leg: Leg, request: Bet9jaRequest): Promise<number | null> {
   const answers: Bet9jaSearch[] = []
   for (const text of searchTexts(leg)) {
-    const answer = await search(text)
+    const answer = await search(text, request)
     const game = findBet9jaGame(leg, [answer])
     if (game) return game
     answers.push(answer)
@@ -87,35 +82,40 @@ async function findGame(leg: Leg): Promise<number | null> {
 type Found = Bet9jaPick & { leg: Leg }
 
 /** Looks up one game, or says why it cannot be in the code. */
-async function lookUp(leg: Leg): Promise<Found | LeftOut> {
+async function lookUp(leg: Leg, request: Bet9jaRequest): Promise<Found | (LeftOut & { lookupFailed?: boolean })> {
   const bet = leg.isFootball ? bet9jaBet(leg) : null
   if (!bet) return { leg, reason: leg.isFootball ? 'this kind of bet cannot be converted yet' : 'only football can be converted' }
   try {
-    const id = await findGame(leg)
+    const id = await findGame(leg, request)
     if (!id) return { leg, reason: 'match not found at Bet9ja' }
-    const event = await getEvent(id)
+    const event = await getEvent(id, request)
     const odds = bet9jaPrice(event, bet)
     return odds ? { leg, bet, odds, event: event.D! } : { leg, reason: 'bet not at Bet9ja' }
   } catch (error) {
     console.error('[bet9ja]', error)
-    return { leg, reason: 'could not look this match up at Bet9ja' }
+    return { leg, reason: 'could not look this match up at Bet9ja', lookupFailed: true }
   }
 }
 
 /** Makes a code for these games. The ones Bet9ja does not have are left out. */
-export async function makeBet9ja(legs: Leg[]): Promise<{ code: string | null; legs: Leg[]; leftOut: LeftOut[] }> {
+export async function makeBet9ja(legs: Leg[], request: Bet9jaRequest = ask): Promise<{ code: string | null; legs: Leg[]; leftOut: LeftOut[] }> {
+  let lookupFailed = false
   const found: Found[] = []
   const leftOut: LeftOut[] = []
   for (let i = 0; i < legs.length; i += AT_ONCE) {
-    for (const one of await Promise.all(legs.slice(i, i + AT_ONCE).map(lookUp))) {
-      if ('reason' in one) leftOut.push(one)
-      else if (found.some((f) => f.event.ID === one.event.ID)) leftOut.push({ leg: one.leg, reason: 'several bets on one match cannot be converted' })
+    for (const one of await Promise.all(legs.slice(i, i + AT_ONCE).map((leg) => lookUp(leg, request)))) {
+      if ('reason' in one) {
+        if (one.lookupFailed) lookupFailed = true
+        leftOut.push({ leg: one.leg, reason: one.reason })
+      } else if (found.some((f) => f.event.ID === one.event.ID)) leftOut.push({ leg: one.leg, reason: 'several bets on one match cannot be converted' })
       else found.push(one)
     }
   }
+  // Retrying is safe here because no booking request has been sent.
+  if (!found.length && lookupFailed) throw new Bet9jaLookupError('Bet9ja match lookup failed')
   if (!found.length) return { code: null, legs: [], leftOut }
 
-  const made = await ask<{ status?: number; error?: { message?: string }; data?: Array<{ RIS?: string }> }>(
+  const made = await request<{ status?: number; error?: { message?: string }; data?: Array<{ RIS?: string }> }>(
     `https://apigw.bet9ja.com/sportsbook/placebet/BookABetV2?source=mobile&v_cache_version=${VERSION}`,
     { BETSLIP: JSON.stringify(bet9jaSlip(found)), IS_PASSBET: '0' },
   )
@@ -123,7 +123,7 @@ export async function makeBet9ja(legs: Leg[]): Promise<{ code: string | null; le
   if (made.status !== 1 || !code) throw new Error(`Bet9ja did not make a code: ${made.error?.message || 'no reason given'}`)
 
   // Bet9ja could leave out a game without saying so.
-  const inCode = inBet9jaCode(await getCoupon(code), found)
+  const inCode = inBet9jaCode(await request<Bet9jaAnswer>(couponUrl(code)), found)
   return {
     code: inCode.size ? code : null,
     legs: found.filter((f) => inCode.has(f)).map(({ leg, odds }) => ({ ...leg, odds: Number(odds) })),

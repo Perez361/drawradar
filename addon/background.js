@@ -3,7 +3,7 @@
 // convert page it asks for the games of a code, or for a code for some games. It never signs in and never bets.
 
 /** The page says "version" first, so it knows whether this add-on can convert codes. */
-const VERSION = 2
+const VERSION = 3
 
 /** The only addresses it asks: those for booking codes. */
 const CODES_AT = {
@@ -44,7 +44,9 @@ async function slipOf({ code, country }, drawRadar) {
 }
 
 /** The games of a code, or a new code for these selections. Your account is not used: no cookies are sent. */
-async function askForCode({ at, country, code, selections }) {
+async function askForCode(message) {
+  const { at, country, code, selections } = message
+  if (at === 'bet9ja') return askBet9ja(message)
   if (!Object.hasOwn(CODES_AT, at) || !/^[a-z]{2}$/.test(country)) return null
   const url = CODES_AT[at](country)
   if (code !== undefined) {
@@ -58,4 +60,29 @@ async function askForCode({ at, country, code, selections }) {
     body: JSON.stringify({ selections }),
   })
   return res.json()
+}
+
+// Only these four booking operations may be requested by the converter.
+async function askBet9ja({ url, form }) {
+  const target = new URL(url)
+  const endpoint = target.origin + target.pathname
+  const read = endpoint === 'https://sports.bet9ja.com/mobile/feapi/PalimpsestAjax/GetEvent' ||
+    endpoint === 'https://coupon.bet9ja.com/desktop/feapi/CouponAjax/GetBookABetCouponV2'
+  const search = endpoint === 'https://apigw.bet9ja.com/sportsbook/search/SearchV2'
+  const book = endpoint === 'https://apigw.bet9ja.com/sportsbook/placebet/BookABetV2'
+  if (read ? form !== undefined : !(search || book) || !form) return null
+  if (book) {
+    const bets = JSON.parse(form.BETSLIP).BETS
+    if (!Array.isArray(bets) || bets.length !== 1 || bets[0].STAKE !== 0 || form.IS_PASSBET !== '0') return null
+  }
+  const res = await fetch(target, {
+    method: read ? 'GET' : 'POST',
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { accept: 'application/json, text/plain, */*' },
+    body: read ? undefined : new URLSearchParams(form),
+    signal: AbortSignal.timeout(10000),
+  })
+  return res.ok ? res.json() : null
 }
