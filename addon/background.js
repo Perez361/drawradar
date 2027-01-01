@@ -75,14 +75,55 @@ async function askBet9ja({ url, form }) {
     const bets = JSON.parse(form.BETSLIP).BETS
     if (!Array.isArray(bets) || bets.length !== 1 || bets[0].STAKE !== 0 || form.IS_PASSBET !== '0') return null
   }
-  const res = await fetch(target, {
+  const request = {
+    url: target.href,
     method: read ? 'GET' : 'POST',
+    form: read ? null : form,
+  }
+  let reply = await send(request).catch(() => null)
+  // A refused request (403) was not carried out, so it is safe to send it again, also for a booking.
+  if (reply?.status === 403) reply = await sendFromBet9ja(request)
+  if (reply?.answer == null) console.warn('[bet9ja]', endpoint, reply?.status ?? 'no answer')
+  return reply?.answer ?? null
+}
+
+/** Sends one request. It runs here or inside a Bet9ja tab, so it must not use anything outside itself. */
+async function send({ url, method, form }) {
+  const res = await fetch(new URL(url), {
+    method,
     credentials: 'omit',
     redirect: 'error',
     cache: 'no-store',
     headers: { accept: 'application/json, text/plain, */*' },
-    body: read ? undefined : new URLSearchParams(form),
+    body: form ? new URLSearchParams(form) : undefined,
     signal: AbortSignal.timeout(10000),
   })
-  return res.ok ? res.json() : null
+  return { status: res.status, answer: res.ok ? await res.json().catch(() => null) : null }
+}
+
+const BET9JA_PAGE = 'https://sports.bet9ja.com/'
+/** Shared, so that requests at the same time open only one tab. */
+let opening = null
+
+async function openBet9ja() {
+  const [open] = await chrome.tabs.query({ url: `${BET9JA_PAGE}*`, status: 'complete' })
+  if (open) return open.id
+  const { id } = await chrome.tabs.create({ url: BET9JA_PAGE, active: false })
+  for (let i = 0; i < 100; i++) {
+    if ((await chrome.tabs.get(id)).status === 'complete') return id
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  return id
+}
+
+async function sendFromBet9ja(request) {
+  try {
+    opening ??= openBet9ja().finally(() => { opening = null })
+    const tabId = await opening
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: send, args: [request] })
+    return result
+  } catch (error) {
+    console.warn('[bet9ja] The Bet9ja tab could not send the request', error)
+    return null
+  }
 }
