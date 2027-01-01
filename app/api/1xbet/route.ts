@@ -1,7 +1,7 @@
 // Reads and makes 1xBet booking codes. It has to run outside the US, see vercel.json.
 
 import { areLegs, MAX_GAMES, readAnyCode } from '@/lib/convert'
-import { loadXbet, makeXbet, probeXbet } from '@/lib/xbet-api'
+import { loadXbet, makeXbet } from '@/lib/xbet-api'
 
 export const dynamic = 'force-dynamic'
 /** Up to 50 games are looked up one by one. */
@@ -14,9 +14,6 @@ const failed = (error: unknown) => {
 }
 
 export async function GET(request: Request) {
-  // Temporary, see probeXbet.
-  if (new URL(request.url).searchParams.has('probe')) return Response.json(await probeXbet())
-
   const code = readAnyCode(new URL(request.url).searchParams.get('code') ?? '')
   if (!code) return problem('This is not a booking code.', 400)
   try {
