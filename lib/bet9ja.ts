@@ -137,8 +137,10 @@ const teamsOf = (name: string): [string, string] => {
   return [home, away.join(' - ')]
 }
 
+export type Bet9jaSearchGame = { ID: number; DS: string; STARTDATEUTC: string } & Partial<Bet9jaPick['event']>
+
 export interface Bet9jaSearch {
-  D?: { S?: Record<string, { E?: Array<{ ID: number; DS: string; STARTDATEUTC: string }> }> }
+  D?: { S?: Record<string, { E?: Bet9jaSearchGame[] }> }
 }
 
 /** Bet9ja's number of the leg's match in what its search answers, or null. Real football only. */

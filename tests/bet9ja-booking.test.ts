@@ -46,6 +46,24 @@ test('add-on books only a zero-stake slip and verifies it before returning the c
   assert.equal(result.legs[0].odds, 1.95)
   assert.equal(bookings, 1)
   offline = true
-  await assert.rejects(makeBet9ja([leg], request), /verification unavailable/)
+  const retry = await makeBet9ja([leg], request)
+  assert.equal(retry.unverified, true)
+  assert.equal(retry.code, 'ABC123')
+  assert.equal(retry.legs[0].odds, null)
   assert.equal(bookings, 2)
+})
+
+test('search odds avoid the extra event lookup for the matched game only', async () => {
+  const event = { ID: 123, DS: 'Southampton - Cardiff City', STARTDATEUTC: '2099-01-01T15:00:00Z',
+    C: '33', GN: 'League', SG: 'England', O: { S_1X2_1: '1.97' } }
+  const paths: string[] = []
+  const result = await makeBet9ja([leg], async <T>(url: string) => {
+    paths.push(new URL(url).pathname.split('/').pop()!)
+    if (url.includes('SearchV2')) return { D: { S: { '1': { E: [{ ...event, ID: 456, DS: 'Other - Teams' }, event] } } } } as T
+    if (url.includes('BookABetV2')) return { status: 1, data: [{ RIS: 'ABC123' }] } as T
+    return { R: 'OK', D: { O: { '123$S_1X2_1': {} } } } as T
+  })
+  assert.deepEqual(paths, ['SearchV2', 'BookABetV2', 'GetBookABetCouponV2'])
+  assert.equal(result.legs[0].odds, 1.97)
+  assert.equal(result.unverified, undefined)
 })
