@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { askBet9jaWithAddon, askWithAddon, canConvert, canMakeBet9ja } from '../check/addon'
 import IphoneBookmark from '../check/IphoneBookmark'
 import { loadFromPawa, lookupBet9jaMarket, makeAtPawa, matchBet9ja, verifyBet9jaCode } from './actions'
-import { readCoupon, withPageReads } from '@/lib/bet9ja-browser'
+import { askBet9jaFromPage, readCoupon, withPageReads } from '@/lib/bet9ja-browser'
 import {
   BOOKMAKERS,
   convertBookmark,
@@ -68,12 +68,11 @@ async function makeAtApi(at: OwnNumbers, legs: Leg[]): Promise<Result | { proble
   const res = await fetch(`/api/${at}`, { method: 'POST', body: JSON.stringify({ legs }) })
   const answer = await res.json()
   if (at !== 'bet9ja' || !answer.lookupFailed) return answer
-  if (!(await canMakeBet9ja())) {
-    return { problem: 'Bet9ja match lookup failed. Install or update the DrawRadar Chrome add-on to version 3, then try again.' }
-  }
   const { makeBet9ja, Bet9jaLookupError } = await import('@/lib/bet9ja-api')
+  // The add-on where there is one. Phones have none, so there the page asks Bet9ja itself.
+  const request = (await canMakeBet9ja()) ? withPageReads(askBet9jaWithAddon) : askBet9jaFromPage
   try {
-    return await makeBet9ja(legs, withPageReads(askBet9jaWithAddon), lookupBet9jaMarket, verifyBet9jaCode)
+    return await makeBet9ja(legs, request, lookupBet9jaMarket, verifyBet9jaCode)
   } catch (error) {
     return { problem: error instanceof Bet9jaLookupError
       ? error.message

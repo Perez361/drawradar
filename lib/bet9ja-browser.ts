@@ -38,3 +38,16 @@ export async function readCoupon(code: string): Promise<Bet9jaAnswer | null> {
     return null
   }
 }
+
+/** Search, odds and booking straight from the page, without account cookies. */
+export const askBet9jaFromPage: Bet9jaRequest = async <T>(url: string, form?: Record<string, string>): Promise<T> => {
+  const res = await fetch(url, {
+    method: form ? 'POST' : 'GET',
+    credentials: 'omit',
+    headers: { accept: 'application/json, text/plain, */*' },
+    body: form ? new URLSearchParams(form) : undefined,
+    signal: AbortSignal.timeout(10000),
+  })
+  if (!res.ok) throw new Error(`Bet9ja answered ${res.status}`)
+  return res.json()
+}
